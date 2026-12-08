@@ -78,3 +78,8 @@ Weekly operational checks verify production SHA, SSR, links/redirects, input/pla
 ## Index-value framework
 
 Keep indexed requires a distinct job, substantive utility, technical health, deliberate internal links and value without Google. Repair retains a valuable task while fixing evidence-backed weaknesses. Consolidate review marks materially interchangeable jobs. Noindex review marks useful functional URLs without a distinct search destination. Remove/redirect review is for obsolete duplicates/aliases. None of these labels executes a mutation. A bulk proposal requires an affected inventory, internal-link analysis, external-link risk, search evidence when available, owner approval and an inverse map. Report unknowns rather than awarding a deceptive aggregate quality score.
+
+
+## December 2026 search recovery priority
+
+Read [P0 search recovery and remaining release buildout](2026-12-07-indexing-recovery-buildout.md). Reuse validated W01–W24 and actual package manifest; prioritize new indexing evidence reconciliation, 403 investigation, already-built library reliability/payload fixes, and URL-level W39/W40 decision work ahead of ordinary new features. No blind reordering of cumulative releases, bulk indexing mutation without specific approval, or reimplementation of accepted packages. Existing scheduling remains unchanged until real recovery candidates and dependency mapping are ready.

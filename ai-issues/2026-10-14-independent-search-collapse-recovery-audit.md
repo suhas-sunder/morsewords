@@ -214,3 +214,8 @@ Many small legacy route files implement redirect-only aliases. Verify genuine 30
 **Competitor reference:** https://morsecode.world/ and https://morsecode.world/international/trainer/help/ . These compare capability, not verified traffic or search positions.
 
 **Final assessment:** The timing of the extraordinary visibility cliff plus the inventory/deploy changes is reason for a genuine forensics sprint. The sharp change cannot responsibly be attributed to a specific Google update or the size of the new book library without Query+Page reports, HTTP/deploy history, current URL Inspection and raw/rendered HTML. One precise audiobook description code defect is confirmed; book loading shells and cross-site ranking loss require current-state validation. Protect core content and functionality until those investigations resolve.
+
+
+## December 2026 search recovery priority
+
+Read [P0 search recovery and remaining release buildout](2026-12-07-indexing-recovery-buildout.md). Reuse validated W01–W24 and actual package manifest; prioritize new indexing evidence reconciliation, 403 investigation, already-built library reliability/payload fixes, and URL-level W39/W40 decision work ahead of ordinary new features. No blind reordering of cumulative releases, bulk indexing mutation without specific approval, or reimplementation of accepted packages. Existing scheduling remains unchanged until real recovery candidates and dependency mapping are ready.
