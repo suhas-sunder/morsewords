@@ -931,3 +931,7 @@ Final performance optimization happens after the product is complete and deploy-
 ## December 2026 search recovery priority
 
 Read [P0 search recovery and remaining release buildout](ai-issues/2026-12-07-indexing-recovery-buildout.md). Reuse validated W01–W24 and actual package manifest; prioritize new indexing evidence reconciliation, 403 investigation, already-built library reliability/payload fixes, and URL-level W39/W40 decision work ahead of ordinary new features. No blind reordering of cumulative releases, bulk indexing mutation without specific approval, or reimplementation of accepted packages. Existing scheduling remains unchanged until real recovery candidates and dependency mapping are ready.
+
+## AdSense safety
+
+Before any website work or QA, read [AdSense: production only](ai-issues/ADSENSE-PRODUCTION-ONLY.md). Do not load real ads in local, preview, staging, CI, or automated QA. Preserve live ads and consent.
