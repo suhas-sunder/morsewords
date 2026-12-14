@@ -3,6 +3,10 @@
 This file is durable repo guidance for future Codex passes. Keep it current with
 the implementation. Do not paste one-off phase prompts here.
 
+## Active build priority — search recovery (2026-12-13)
+
+Read [the active P0 search recovery execution contract](ai-issues/2026-12-07-indexing-recovery-buildout.md) and [ai-issues index](ai-issues/README.md) before planning or implementing any new work. It takes precedence over older expansion/weekly-roadmap sequencing below; preserve all durable UI, functional, privacy, rights, security and ad safety rules. Prioritize core search visibility, access/403 forensics, library footprint decisions and already-built recovery packages. Use the private analytics MCP, never assume indexability equals ranking or a completed build equals recovery. No new bulk library/language/keyword routes during diagnosis. No production/index/schedule mutation without the applicable owner authorization. Local/dev ads disabled; preserve global first-fill placeholder suppression and at most five live production check sessions per site per week across agents.
+
 ## 1. Project identity
 
 - MorseWords is the friendly way to learn and use Morse code.
@@ -826,9 +830,9 @@ For now:
 
 This may be revisited later if the Morse book pages gain traction.
 
-## 23. Current high-priority remaining work
+## 23. Historical remaining-work guidance (subject to active P0 contract)
 
-Keep the following work tracked and do not lose it across Codex passes.
+Keep the following historical work tracked; recheck completed items and do not reimplement. Expansion, language routes and book processing below are deferred while P0 recovery is active unless specifically authorized; the active P0 contract controls.
 
 ### Active priority: export pipeline correctness
 
@@ -930,4 +934,4 @@ Final performance optimization happens after the product is complete and deploy-
 
 ## December 2026 search recovery priority
 
-Read [P0 search recovery and remaining release buildout](ai-issues/2026-12-07-indexing-recovery-buildout.md). Reuse validated W01–W24 and actual package manifest; prioritize new indexing evidence reconciliation, 403 investigation, already-built library reliability/payload fixes, and URL-level W39/W40 decision work ahead of ordinary new features. No blind reordering of cumulative releases, bulk indexing mutation without specific approval, or reimplementation of accepted packages. Existing scheduling remains unchanged until real recovery candidates and dependency mapping are ready.
+The [active execution contract](ai-issues/2026-12-07-indexing-recovery-buildout.md) is mandatory for future build prompts. Use actual manifest IDs and preserve dependency gates, current main, owner dirty worktrees, published functionality and existing scheduling authority. Do not mistake a validated package or a positive branded-traffic movement for recovery.

@@ -1,5 +1,7 @@
 # 2027 maturity rebuild release train
 
+> Historical proposal. For current build priorities, use the [active P0 recovery execution contract](2026-12-07-indexing-recovery-buildout.md) (December 13, 2026). The original rows and authorization wording below are retained as history, not current package mapping or release authority. Actual reviewed package manifest, transitive amendments, main ancestry and deploy evidence control. Recovery-first candidates must use dependency-safe increments; defer new indexable expansion and do not wait for the original week numbers. Existing safety/owner approval requirements remain binding.
+
 This is a staged product program, not a promise of ranking recovery. Read [November evidence](2026-11-12-search-evidence-and-current-state.md) first. Only W01–W08 are authorized for implementation in this tranche. W09–W52 are concrete proposals to reassess against new evidence before implementation.
 
 ## Release contract
