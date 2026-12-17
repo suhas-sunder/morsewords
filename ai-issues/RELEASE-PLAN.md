@@ -13,3 +13,9 @@ Only then assign a release date. Keep just one independently useful scope per si
 [2027 train inventory and verified branch evidence](https://github.com/suhas-sunder/morsewords/blob/docs/2027-static-readiness-audit/ai-issues/2027-release-train/STATIC-READINESS-AUDIT.md). Keep the static build, R2 routes and production ads behavior intact.
 
 Use the [shared exact release handoff](https://github.com/suhas-sunder/website-build-guidelines-for-personal-projects/blob/main/projects/release-readiness/scheduler-handoff.json) for existing publication ownership and exact due targets. This note does not activate a schedule or authorize a deployment. Carry this note into the next suitable build candidate during development; do not change an already locked release commit just to add it.
+
+## Finish built releases first
+
+Finish the built static release chain W06, W08–W24 (W07 is internal) before starting W25+ or other new roadmap work. Check the linked live project ledger for candidates already promoted out of development.
+
+[Portfolio development priorities](https://github.com/suhas-sunder/website-build-guidelines-for-personal-projects/blob/main/projects/release-readiness/development-first.md).
