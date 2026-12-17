@@ -1,7 +1,7 @@
 import { type RouteConfig, index, route } from "@react-router/dev/routes";
-import { ROUTES, routeSlug } from "./client/data/routes";
+import { isRedirectAliasPath, ROUTES, routeSlug } from "./client/data/routes";
 
-export default [
+const routes: RouteConfig = [
   // Canonical translator
   index("routes/home.tsx"),
   route("llms.txt", "routes/llms.ts"),
@@ -949,3 +949,12 @@ export default [
     route("terms-of-service", "routes/misc/misc.terms-of-service.tsx"),
   ]),
 ] satisfies RouteConfig;
+
+// Netlify serves aliases at its CDN and never publishes the local-only book API.
+export default process.env.MORSEWORDS_NETLIFY_STATIC === "1"
+  ? routes.filter(
+      ({ path }) =>
+        path !== "morse-book-content/books/:slug" &&
+        (path === undefined || !isRedirectAliasPath("/" + path)),
+    )
+  : routes;

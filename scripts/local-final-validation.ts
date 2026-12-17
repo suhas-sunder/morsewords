@@ -24,9 +24,16 @@ for (const book of library.books) {
 }
 check("library evidence coverage", library.books.length === 524 && missing.length === 0, { books: library.books.length, missing });
 const config = await fs.readFile("netlify.toml", "utf8");
-check("protected Netlify build contract", config.includes('command = "npm run build:netlify"') && config.includes('publish = "build/client"') && config.includes('book-seo-summaries.json') && config.includes('--max-old-space-size=6144'), "Build, publish, required server JSON, memory setting");
-const built = await fs.stat("build/server/server.js");
-check("bounded server bundle", built.size > 0 && built.size < 10_000_000, { bytes: built.size, note: "Full book payloads must stay external; investigate rather than raising this guard." });
+check("protected Netlify static contract",
+  config.includes('command = "npm run build:netlify"') &&
+  config.includes('publish = "build/client"') &&
+  !/^\[functions\]/m.test(config),
+  "Publishes only the static client artifact with no functions");
+const [fallback, wrapper] = await Promise.all([
+  fs.stat("build/client/__spa-fallback.html").catch(() => null),
+  fs.stat(".netlify/v1/functions/react-router-server.mjs").catch(() => null),
+]);
+check("no SPA fallback or generated function", !fallback && !wrapper, { fallback: Boolean(fallback), wrapper: Boolean(wrapper) });
 const server = await startNetlifyBuildServer();
 try {
   for (const [route] of [...CORE_ROUTE_CONTRACTS, ["/morse-code-books/the-time-machine"], ["/morse-code-audiobooks/the-time-machine"], ["/morse-code-books/the-time-machine/print"]]) {
@@ -38,16 +45,24 @@ try {
     if (/\/morse-code-(?:audio)?books\//.test(route) && !route.endsWith("/print")) {
       check(`initial book workspace ${route}`, html.includes('data-mw-morse-book-page="true"') && !html.includes('data-testid="morse-book-loading"'), "Title-specific startup content, not a loading-only shell");
     }
-    check(`SSR ${route}`, response.status === 200 && canonical === `https://www.morsewords.com${route}` && h1 === 1 && robots === (route.endsWith("/print") ? "noindex,follow" : "index,follow") && html.includes("<main") && Buffer.byteLength(html) < 600_000, { status: response.status, canonical, robots, h1, bytes: Buffer.byteLength(html) });
+    check(`rendered HTML ${route}`, response.status === 200 && canonical === `https://www.morsewords.com${route}` && h1 === 1 && robots === (route.endsWith("/print") ? "noindex,follow" : "index,follow") && html.includes("<main") && Buffer.byteLength(html) < 600_000, { status: response.status, canonical, robots, h1, bytes: Buffer.byteLength(html) });
   }
   for (const [alias, target] of [["/morse-code-translator", "/"], ["/morse-code-audio-generator", "/audio"]]) {
-    const response = await fetch(server.baseUrl + alias, { redirect: "manual" });
-    check(`redirect ${alias}`, response.status === 301 && response.headers.get("location") === target, { status: response.status, location: response.headers.get("location") });
+    const response = await fetch(server.baseUrl + alias + "?utm_source=test&example=two%20words", { redirect: "manual" });
+    check(`redirect ${alias}`, response.status === 301 && response.headers.get("location") === target + "?utm_source=test&example=two%20words", { status: response.status, location: response.headers.get("location") });
   }
+  for (const missingPath of ["/unknown-static-validation-page", "/unknown-static-validation-page/",
+    "/morse-code-books/unknown-static-validation-book", "/morse-book-content/books/the-time-machine.json"]) {
+    const response = await fetch(server.baseUrl + missingPath, { redirect: "manual" });
+    check(`genuine 404 ${missingPath}`, response.status === 404 && (await response.text()).includes("noindex"), response.status);
+  }
+  const contact = await (await fetch(server.baseUrl + "/contact")).text();
+  check("email-only contact", contact.includes('mailto:support@morsewords.com') && !contact.includes('name="website"'),
+    "Existing support email remains accessible; no contact form");
 } finally { await server.close(); }
 await fs.mkdir("output/quality", { recursive: true });
 const failed = checks.filter(item => !item.pass);
-await fs.writeFile("output/quality/local-final-validation.json", JSON.stringify({ sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), checks, passed: failed.length === 0, limitations: ["Local built handler, not a deployed-SHA assertion", "Remote payload availability is measured separately by library report", "Run browser gates in addition to raw SSR"] }, null, 2));
+await fs.writeFile("output/quality/local-final-validation.json", JSON.stringify({ sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), checks, passed: failed.length === 0, limitations: ["Local static artifact, not an assertion about Netlify’s deployed URL normalization", "Remote payload availability is measured separately by library report", "Run browser gates in addition to raw SSR"] }, null, 2));
 console.log(`${checks.length - failed.length}/${checks.length} current-checkout checks passed.`);
 for (const item of failed) console.error(item.name, item.details);
 process.exitCode = failed.length ? 1 : 0;

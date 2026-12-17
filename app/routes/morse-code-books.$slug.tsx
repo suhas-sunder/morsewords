@@ -5,7 +5,7 @@ import JsonLdScript from "~/client/components/shared/JsonLdScript";
 import {
   getMorseBookPreviewRuntimeContentFromUrl,
 } from "~/client/data/morseBookPreviews";
-import { getMorseBookPreviewAssetRequestUrl } from "~/client/data/morseBookPreviewUrl.server";
+import { getMorseBookPreviewAssetRequestUrl, loadMorseBookPreviewFromDisk } from "~/client/data/morseBookPreviewUrl.server";
 import {
   TEST_PUBLISHED_BOOK_PREVIEW_VALUE,
   TEST_PUBLISHED_BOOK_SLUG,
@@ -57,6 +57,9 @@ async function loadInitialPreviewContent(
   request: Request,
   summary: NonNullable<ReturnType<typeof getDiscoverableMorseBookSummary>>,
 ) {
+  if (process.env.MORSEWORDS_NETLIFY_STATIC === "1") {
+    return loadMorseBookPreviewFromDisk(summary);
+  }
   const previewUrl = getMorseBookPreviewAssetRequestUrl(
     summary.slug,
     request.url,

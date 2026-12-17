@@ -43,7 +43,7 @@ chmod +x scripts/deploy-digitalocean.sh scripts/rollback-digitalocean.sh
 ./scripts/deploy-digitalocean.sh
 ```
 
-Set `DOMAIN`, `APEX_DOMAIN`, `IMAGE_NAME`, `PORT`, `RESEND_API_KEY`, and `RESEND_FROM_EMAIL` in `.env.production`. The current production policy redirects the apex domain to `www`, so use the `www` host for `DOMAIN` and the bare host for `APEX_DOMAIN`. `IMAGE_TAG=latest` is appropriate for the first deploy. `MORSEWORDS_INTERNAL_ORIGIN` stays optional and should be set only when current production behavior requires it.
+Set `DOMAIN`, `APEX_DOMAIN`, `IMAGE_NAME`, and `PORT` in `.env.production`. The current production policy redirects the apex domain to `www`, so use the `www` host for `DOMAIN` and the bare host for `APEX_DOMAIN`. `IMAGE_TAG=latest` is appropriate for the first deploy. `MORSEWORDS_INTERNAL_ORIGIN` stays optional and should be set only when current production behavior requires it.
 
 Create DNS `A`/`AAAA` records for the exact domain before starting Caddy. Verify DNS and automatic HTTPS:
 

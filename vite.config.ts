@@ -15,7 +15,7 @@ export default defineConfig({
     reactRouter(),
     tsconfigPaths(),
     tailwindcss(),
-    netlifyPlugin(),
+    ...(process.env.MORSEWORDS_NETLIFY_STATIC === "1" ? [] : [netlifyPlugin()]),
   ],
   build: {
     sourcemap: false, // disables sourcemap lookups for all deps

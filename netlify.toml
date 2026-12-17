@@ -1,17 +1,12 @@
-[[redirects]]
-  from = "/*/"
-  to = "/:splat"
-  status = 301
-
 [build]
   command = "npm run build:netlify"
   publish = "build/client"
 
 [build.environment]
-  NODE_OPTIONS = "--max-old-space-size=6144"
+  NODE_OPTIONS = "--max-old-space-size=3072"
 
-[functions]
-  included_files = ["app/client/assets/books/seo-summaries/book-seo-summaries.json"]
+[build.processing.html]
+  pretty_urls = false
 
 [dev]
   command = "react-router dev"

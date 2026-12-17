@@ -82,10 +82,9 @@ export default function PrivacyPolicyRoute() {
             the text you choose to paste or upload.
           </p>
           <p>
-            When you use the contact form, your name, email address, category,
-            subject, and message are transmitted to the server only to deliver
-            the message through Resend to the MorseWords support inbox. Contact
-            messages are not sent to analytics.
+            If you email MorseWords, we use your email address and message to
+            review and respond to your request. Contact messages are not sent
+            to analytics.
           </p>
           </section>
 

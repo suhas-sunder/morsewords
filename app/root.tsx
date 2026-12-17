@@ -76,7 +76,7 @@ function readThemeCookie(cookieHeader: string | null): ThemeMode {
 export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const theme = readThemeCookie(request.headers.get("Cookie"));
-  if (needsStrip(url.pathname)) {
+  if (process.env.MORSEWORDS_NETLIFY_STATIC !== "1" && needsStrip(url.pathname)) {
     url.pathname = strip(url.pathname);
     return redirect(url.pathname + url.search, { status: 301 });
   }
