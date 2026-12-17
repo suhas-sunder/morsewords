@@ -62,3 +62,9 @@ This ledger covers 52 manifest scopes at `0004e59f7faa273ddd1777e7796e1813dcd135
 | W52 | 2027-12-12 | Annual consolidation | W01, W51 | None | DEVELOPMENT PROPOSAL; no code or test evidence exists |
 
 Tranche A hardening belongs with the first eligible dependent scope after W08; Tranche B hardening and selector transitive fix belong with dependent W17. These are not extra user-facing release windows.
+
+## Reconciliation findings
+
+- W06–W24 package increments now replay in dependency order in development. W08 required preserving the static harness and adapting its outage tests: the initial excerpt is included at build time, so intercepting a preview request must leave the excerpt usable, not recreate the old server-rendered failure shell. Retries still have to restore full-source settings and controls. W07 evidence tooling is attached to W08, not a separate release.
+- W09 keeps the current static notes, includes Tranche A's relevant evidence and the common `ai-issues/RELEASE-PLAN.md`, then applies only W09's navigation and mapped amendments. W17 keeps the current agent/queue docs and incorporates the Tranche B manifest and transitive selector fix; neither hardening package has a production slot of its own.
+- W10–W24 candidate trees are in development. Fresh exact-static acceptance is still required for each separate branch; the old validator's successful SSR-era records are historical, not ready-to-schedule results. This is implementing-agent verification, not a job for the scheduler.
