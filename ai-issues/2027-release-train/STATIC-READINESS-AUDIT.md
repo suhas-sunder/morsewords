@@ -1,5 +1,9 @@
 # MorseWords 2027 static readiness audit
 
+## Owner release rule: push to main only
+
+All verification, exact predecessor reconciliation, focused static build/browser tests, repair and separate release-branch creation happen in development, before scheduling. A release is only the non-force push of the verified exact SHA to `main`; automatic hosting follows, and live state is recorded afterward. No first-time verification, build, conflict fix, cherry-pick, or approval at the release slot. If a scope is unready, return it to development and retain only independently eligible preverified work. This audit is the MorseWords per-project queue and preparation handoff; original slots below are historical, not an instruction to create or change a task.
+
 This ledger covers 52 manifest scopes at `0004e59f7faa273ddd1777e7796e1813dcd1358c`. Historical slots are references only, not new schedule authorizations. Current published static W04: `8ffd35d054e2de34f24b432b0efa0ef96082212e`, Netlify `6b23fe8f31ca4a6c5f26d0a4`. W05 is the next verified exact push only, not published. For later scopes, a historical VALIDATED flag does not verify the actual static predecessor. Do not copy old SSR build/runtime settings or auto-merge cumulative PRs. W25–W52 contain zero implementation or amendment commits; they have to return to development, not sit on a publishing schedule. Any genuine blocker stays in development while independently eligible scopes continue. No main push or deploy from this audit.
 
 | Scope | Earliest original slot (Toronto) | Theme | Required predecessors | Existing source and mapped amendments | Current release state |
