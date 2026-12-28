@@ -5,7 +5,7 @@ Original main was advanced only by the recovery documentation commit caff79863cc
 | Package | Prior accepted SHA | New review SHA | Expected predecessor | State |
 |---|---|---|---|---|
 | W06 | `7bbad414e569660022947ac758441f5f05f1cec0` | `531f396148b63f52edb7e601d78b85e52f5f03bd` | `caff79863cc1a6431c6a893a5447c45fcb69274d` | READY — fresh checks pass |
-| W08 | `22ca6a409442a64a2f98d71104f7ce528bfe4c86` | `3282e153a6d9ab78603ac2f0165d282d364d847e` | `531f396148b63f52edb7e601d78b85e52f5f03bd` | DEVELOPMENT — fresh checks queued |
+| W08 | `22ca6a409442a64a2f98d71104f7ce528bfe4c86` | `3282e153a6d9ab78603ac2f0165d282d364d847e` | `531f396148b63f52edb7e601d78b85e52f5f03bd` | READY — fresh checks pass |
 | W09 | `5ab1dc103299173282ebd1ade844fdbadbbf82ef` | `3930465b236092c1f030a4f5cdf7243c60145155` | `3282e153a6d9ab78603ac2f0165d282d364d847e` | DEVELOPMENT — fresh checks queued |
 | W10 | `d3718dfeba728139ccd5ca7c22153395e7bf8ba1` | `6be79000e9975fd6e9d92832d28cad491344ff92` | `3930465b236092c1f030a4f5cdf7243c60145155` | DEVELOPMENT — fresh checks queued |
 | W11 | `7c0253b9eb1d566e69e97acc1a9254a97e7d5590` | `25f7ca0904bb8d0f1e51df579acd2a60ec5eeb64` | `6be79000e9975fd6e9d92832d28cad491344ff92` | DEVELOPMENT — fresh checks queued |
@@ -34,3 +34,12 @@ Local verification log SHA-256 receipts:
 - W06-switch.log: `98862620b7e1302a611fa899ea3ebd6e919a41ea6aa045cf027e4f9ccc030ccd`
 - W06-http.log: `43eb42681387b959884ffae75dce2745b83f691124ea6c5bb1e13c3fa8a2d084`
 - W06-type.log: `165a5beaf748884c377aeef1640c5425f4c092db7d553588175e62fd7d299c59`
+
+## W08 — READY (Dec28 11:48 Toronto)
+Exact remote tree `8fa08b6a2317b27bedb75f4399147e4e3efdea0f` matches locally tested tree. Parent `531f396148b63f52edb7e601d78b85e52f5f03bd`, W08 exact scope incl internal W07 unchanged. Fresh typecheck, static Netlify build 1179 sitemap URLs/567 redirects, 37/37 local artifact checks, 46 ad-blocked Chromium cases (library outage, loading, quality inventory, audiobook parity, startup preview). No deployment. Jan7 11:30 Toronto unchanged. Log SHA-256 receipts:
+- W08-build.log: `0f977c4ed35fa9b81d0d7cdf3be80647deb2a159ccddb7ad7aa0aeb8fb3302ac`
+- W08-http.log: `43eb42681387b959884ffae75dce2745b83f691124ea6c5bb1e13c3fa8a2d084`
+- W08-browser.log: `b23f501f65424cf1bd1caed40ce8ca9e1a5ff89f2934410224133ba21574fae8`
+- W08-switch.log: `91fe3abdb607446c124ca273cfaa4accc6c66dfebf5742d59dc36606ff6a49fd`
+- W08-final.log: `49d01256d30fade3ad7a7adc989d1a3bc9f4be6e1215c3b170baa78d638c19f6`
+- W08-type.log: `165a5beaf748884c377aeef1640c5425f4c092db7d553588175e62fd7d299c59`
