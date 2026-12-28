@@ -4,13 +4,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** Local-only static harness for the published artifact, not a deploy entrypoint. */
-export async function startNetlifyBuildServer(port = 0) {
+export async function startNetlifyBuildServer(port = 0, { configure } = {}) {
   const root = path.resolve("build/client");
   const redirects = new Map(
     (await readFile(path.join(root, "_redirects"), "utf8"))
       .trim().split("\n").map((line) => line.split(/\s+/)),
   );
   const app = express();
+  configure?.(app);
   app.use((req, res, next) => {
     const { pathname } = new URL(req.originalUrl, "http://localhost");
     if (!["GET", "HEAD"].includes(req.method) || !/^\/[a-z0-9/-]*[a-z0-9]$/.test(pathname)) return next();

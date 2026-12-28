@@ -1,0 +1,7 @@
+# W08 static acceptance: library context through outages
+
+Verified source only: W07 ee780f0 + 8a3652d (internal inventory/evidence), W08 f29b0c8 + afd6808 (book/audio context and loading). W07 has no standalone production release. W08 depends on W01 foundation and exact verified W06. Preserve future W09+, contact, ads, pricing and Netlify setup.
+
+The old local fixture harness imported SSR. Preserve the static fixture server, genuine 404 and redirects; add only the local fixture hook. Static production embeds a checked-in excerpt. Tests now prove that loss of the preview endpoint cannot erase the embedded excerpt, change canonical/heading, flash a loading shell, or overwrite saved settings; Retry must restore full content and the previous section/settings. Legacy fallback assertions still run when no excerpt is embedded. Offline fixture uses checked-in book sources; block contacts to other external endpoints, including ads.
+
+Development verification from the static-mode candidate: full build/typecheck; 1,179 sitemap documents, 567 redirects, no server or function artifact; 37/37 local final checks; 30 W07/W08 cases passed including isolated rechecks for two Chromium renderer failures; 16/16 additional startup-preview and full-audiobook cases. No production requests carrying ads, no preview deploy, no new sitemap URLs. Release means only the verified exact normal main push at the authorized time; post-push Netlify observation is separate. Roll back only the scoped change if necessary.

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 import { blockExternalNetwork, waitForRouteReady } from "./helpers";
@@ -6,6 +7,18 @@ const AUDIOBOOK_PATH = "/morse-code-audiobooks/alices-adventures-in-wonderland";
 
 async function openAudiobook(page: Page) {
   await blockExternalNetwork(page);
+  // Exercise the full-library controls from an offline checked-source fixture.
+  // Leave all other off-origin requests (including ads) blocked.
+  const fixture = "app/client/assets/books/cloudflare-export";
+  await page.route("https://assets.morsewords.com/**", async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    const file = pathname === "/public-manifest.json"
+      ? `${fixture}/public-manifest.json`
+      : /^\/books\/[a-z0-9-]+\.json$/.test(pathname) ? `${fixture}${pathname}` : null;
+    if (!file) return route.abort();
+    const body = await readFile(file, "utf8");
+    return route.fulfill({ status: 200, contentType: "application/json", body, headers: { "access-control-allow-origin": "*" } });
+  });
   const response = await page.goto(AUDIOBOOK_PATH, {
     waitUntil: "domcontentloaded",
   });
