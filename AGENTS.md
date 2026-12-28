@@ -7,6 +7,15 @@ the implementation. Do not paste one-off phase prompts here.
 
 Read [the active P0 search recovery execution contract](ai-issues/2026-12-07-indexing-recovery-buildout.md) and [ai-issues index](ai-issues/README.md) before planning or implementing any new work. It takes precedence over older expansion/weekly-roadmap sequencing below; preserve all durable UI, functional, privacy, rights, security and ad safety rules. Prioritize core search visibility, access/403 forensics, library footprint decisions and already-built recovery packages. Use the private analytics MCP, never assume indexability equals ranking or a completed build equals recovery. No new bulk library/language/keyword routes during diagnosis. No production/index/schedule mutation without the applicable owner authorization. Local/dev ads disabled; preserve global first-fill placeholder suppression and at most five live production check sessions per site per week across agents.
 
+## Existing release train
+
+Read these in order when preparing a scheduled release:
+1. [Train scope](ai-issues/2027-maturity-rebuild-release-train.md).
+2. [Original planned slots](ai-issues/2027-release-train/PRODUCTION-CALENDAR.md).
+3. [Dependency manifest](ai-issues/2027-release-train/package-manifest.json).
+
+Follow [RELEASE-PLAN.md](ai-issues/RELEASE-PLAN.md): the implementing agent builds and verifies the exact candidate, then schedules only approved ready refs. Release means push to main only. Complete existing nearly finished work before starting new work. The recovery contract above still controls new product development. Historical sequences below are not scheduling authority.
+
 ## 1. Project identity
 
 - MorseWords is the friendly way to learn and use Morse code.
@@ -838,7 +847,7 @@ This may be revisited later if the Morse book pages gain traction.
 
 Keep the following historical work tracked; recheck completed items and do not reimplement. Expansion, language routes and book processing below are deferred while P0 recovery is active unless specifically authorized; the active P0 contract controls.
 
-### Active priority: export pipeline correctness
+### Archived: export pipeline correctness
 
 The export pipeline must be corrected before major book expansion continues.
 
@@ -852,7 +861,7 @@ Required outcome:
 * preview/export timing remains synchronized
 * raw allocation errors never appear in the UI
 
-### Then: Morse Code by Language expansion
+### Archived: Morse Code by Language expansion
 
 Planned language work should be done in batches, starting with high-value pages such as:
 
@@ -882,7 +891,7 @@ Later likely candidates:
 
 Each language page must be accurate about whether it is an established adaptation, International Morse with added letters, or transliteration-based practical use. Do not invent official status.
 
-### Then: Contact, support, and legal
+### Archived: Contact, support, and legal
 
 Use `support@morsewords.com`.
 
@@ -890,14 +899,9 @@ Still needed:
 
 * footer/contact/legal email updates
 * Contact page
-* Resend server-side contact form
-* categories for business, general, feature request, bug report, and source/content/copyright issues
-* safe attachment handling
-* spam/rate limiting
-* validation
-* privacy-safe behavior
+* The public contact page is email-only; do not restore a form or introduce Netlify Functions.
 
-### Then: book processing in batches of 5
+### Archived: book processing in batches of 5
 
 Use the batch rules above.
 
@@ -908,7 +912,7 @@ Respect:
 * Restricted books must not appear in public hub pages, book pages, audiobook pages, print pages, sitemap, schema, public manifests, or Cloudflare export.
 * Do not touch raw source folders except to read them.
 
-### Then: book SEO, audiobook SEO, printable SEO
+### Archived: book SEO, audiobook SEO, printable SEO
 
 After reliable processing:
 
@@ -919,21 +923,21 @@ After reliable processing:
 * avoid copied summaries
 * keep content human, specific, useful, and accurate
 
-### Then: schema/canonical/sitemap audit
+### Archived: schema/canonical/sitemap audit
 
 Audit all public pages after major additions.
 
-### Then: AdSense readiness and human-first content quality pass
+### Archived: AdSense readiness and human-first content quality pass
 
 The final content pass must reduce robotic AI-SEO patterns and keep pages useful, natural, and task-focused.
 
-### Then: deploy, Cloudflare upload, and production checks
+### Archived: deploy, Cloudflare upload, and production checks
 
 Do not deploy before content, legal/contact, schema, sitemap, and export behavior are production-ready.
 
-### Then: final optimization sweep
+### Archived: final optimization sweep
 
-Final performance optimization happens after the product is complete and deploy-ready.
+Archived guidance tied performance review to product readiness; follow the current release plan above.
 
 
 ## December 2026 search recovery priority

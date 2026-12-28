@@ -43,6 +43,7 @@ async function waitForAudiobookReady(page: Page) {
     "data-mw-morse-book-settings-restored",
     "true",
   );
+  await expect(workspace).toHaveAttribute("data-mw-morse-book-preview-state", "ready");
   await expect(
     page.locator("[data-mw-morse-book-loading-sections]"),
   ).toHaveCount(0, { timeout: 90_000 });

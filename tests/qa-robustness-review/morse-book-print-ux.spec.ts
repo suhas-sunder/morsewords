@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 import { blockExternalNetwork, waitForRouteReady } from "./helpers";
 
@@ -53,6 +54,15 @@ async function installPrintProbe(page: Page) {
 
 async function gotoPrintRoute(page: Page, route: string) {
   await blockExternalNetwork(page);
+  // Static production output loads full print text from the public asset
+  // origin. Serve only this approved title and its catalog from local fixtures.
+  const slug = route.split("/")[2];
+  await page.route("https://assets.morsewords.com/**", async request => {
+    const pathname = new URL(request.request().url()).pathname;
+    if (pathname !== "/public-manifest.json" && pathname !== `/books/${slug}.json`) return request.abort();
+    const body = await readFile(`app/client/assets/books/cloudflare-export${pathname}`);
+    return request.fulfill({ status: 200, contentType: "application/json", body, headers: { "access-control-allow-origin": "*" } });
+  });
   await installPrintProbe(page);
   const response = await page.goto(route, { waitUntil: "domcontentloaded" });
   await waitForRouteReady(page);
