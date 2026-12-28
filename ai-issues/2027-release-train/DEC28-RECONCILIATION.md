@@ -12,7 +12,7 @@ Original main was advanced only by the recovery documentation commit caff79863cc
 | W12 | `acd42c52b3c9225e28a87f35f3e91d0c92698439` | `09aab87ac279630e7510792bfec0ab63bc4dc678` | `25f7ca0904bb8d0f1e51df579acd2a60ec5eeb64` | READY — fresh checks pass |
 | W13 | `4e53813409a247fe9b86a5d045f1676f2493b1f4` | `9fcb68bc8db9770df02dd391a13d28c42c64ca3d` | `09aab87ac279630e7510792bfec0ab63bc4dc678` | READY — fresh checks pass |
 | W14 | `c81810547d97d36967816bc3cc480f4a5ad99899` | `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c` | `9fcb68bc8db9770df02dd391a13d28c42c64ca3d` | READY — fresh checks pass |
-| W15 | `e7aaaa48913d3b403bb371dda36cf8a10305fe52` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c` | DEVELOPMENT — fresh checks queued |
+| W15 | `e7aaaa48913d3b403bb371dda36cf8a10305fe52` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c` | READY — fresh checks pass |
 | W16 | `10314add8f1eb2a0b8d1713d5974732877417d56` | `e8aedf0c79510b67694237238573de81845cb0cf` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | DEVELOPMENT — fresh checks queued |
 | W17 | `92333a9cbc6cf6f83aaa726119178a601f96a35e` | `483148629febf984102cfe96859bbc3e92771b98` | `e8aedf0c79510b67694237238573de81845cb0cf` | DEVELOPMENT — fresh checks queued |
 | W18 | `3ca9b4a690b331edcdd1065706855f1291a45b0c` | `0b2d9263c55399a7746a762d5bdf4395b196a2d3` | `483148629febf984102cfe96859bbc3e92771b98` | DEVELOPMENT — fresh checks queued |
@@ -116,3 +116,15 @@ Log SHA-256 receipts:
 - W14-http.log: `43eb42681387b959884ffae75dce2745b83f691124ea6c5bb1e13c3fa8a2d084`
 - W14-switch.log: `1aed0644d07279ec6effa8663517d7605ec3a4b486be6a21c473bdc433c9c388`
 - W14-final.log: `d976fc98a3debe44c09238e9e4b12f706f97bc0e0a813d582567c766d3030af3`
+
+## W15 — READY (2026-12-28T18:44:43.438157+00:00)
+
+Exact previously independently verified remote tree `630973a52e7401b1c6be05fc114be6bacbbca815` matches fresh tested local tree and scope; remote commit re-fetched at `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86`, expected parent `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c`. Branch `review/dec28-reconcile-w15`. Typecheck, complete Netlify static build, 38/38 local artifact checks and 64 scoped ad-blocked Chromium checks PASS. No deployment or date change.
+
+Log SHA-256 receipts:
+- W15-switch.log: `b8140af11608f12bb253a917e63122ec4996e2334d4209b5080c347f582e81a0`
+- W15-http.log: `43eb42681387b959884ffae75dce2745b83f691124ea6c5bb1e13c3fa8a2d084`
+- W15-type.log: `42ba88fa7c72242f096306d85f62d342409985d4b08949ce2995784b5f3df3b6`
+- W15-final.log: `d976fc98a3debe44c09238e9e4b12f706f97bc0e0a813d582567c766d3030af3`
+- W15-browser.log: `4e4e783b4bb2caf41f28113cdf4dc8c7eb70f23d4212c462a46bdce6de1e30fb`
+- W15-build.log: `675a151c086a754ab1b653682799ce8691950f47ed00a6eb5e8203176826c858`
