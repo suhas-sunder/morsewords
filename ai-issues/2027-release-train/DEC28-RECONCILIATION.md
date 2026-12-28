@@ -13,7 +13,7 @@ Original main was advanced only by the recovery documentation commit caff79863cc
 | W13 | `4e53813409a247fe9b86a5d045f1676f2493b1f4` | `9fcb68bc8db9770df02dd391a13d28c42c64ca3d` | `09aab87ac279630e7510792bfec0ab63bc4dc678` | READY — fresh checks pass |
 | W14 | `c81810547d97d36967816bc3cc480f4a5ad99899` | `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c` | `9fcb68bc8db9770df02dd391a13d28c42c64ca3d` | READY — fresh checks pass |
 | W15 | `e7aaaa48913d3b403bb371dda36cf8a10305fe52` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | `b6930a4ac0ee7a5e38fe6dd3f894aed281c8b18c` | READY — fresh checks pass |
-| W16 | `10314add8f1eb2a0b8d1713d5974732877417d56` | `e8aedf0c79510b67694237238573de81845cb0cf` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | DEVELOPMENT — fresh checks queued |
+| W16 | `10314add8f1eb2a0b8d1713d5974732877417d56` | `e8aedf0c79510b67694237238573de81845cb0cf` | `2b0c023e424c3b8bf8dd204e03d17387d2c6fb86` | HOLD — native MediaRecorder verification failed |
 | W17 | `92333a9cbc6cf6f83aaa726119178a601f96a35e` | `483148629febf984102cfe96859bbc3e92771b98` | `e8aedf0c79510b67694237238573de81845cb0cf` | DEVELOPMENT — fresh checks queued |
 | W18 | `3ca9b4a690b331edcdd1065706855f1291a45b0c` | `0b2d9263c55399a7746a762d5bdf4395b196a2d3` | `483148629febf984102cfe96859bbc3e92771b98` | DEVELOPMENT — fresh checks queued |
 | W19 | `1706434dddb969c7b7a7c1d26c8f35028b3f5f81` | `33a9a015462c287164d06d4391ac0df55583b2d8` | `0b2d9263c55399a7746a762d5bdf4395b196a2d3` | DEVELOPMENT — fresh checks queued |
@@ -128,3 +128,16 @@ Log SHA-256 receipts:
 - W15-final.log: `d976fc98a3debe44c09238e9e4b12f706f97bc0e0a813d582567c766d3030af3`
 - W15-browser.log: `4e4e783b4bb2caf41f28113cdf4dc8c7eb70f23d4212c462a46bdce6de1e30fb`
 - W15-build.log: `675a151c086a754ab1b653682799ce8691950f47ed00a6eb5e8203176826c858`
+
+## W16 — HOLD (Dec28 13:55 Toronto)
+
+Exact tree `1518272de626ad08377fd771079b09edc54558b3` (remote candidate `e8aedf0c79510b67694237238573de81845cb0cf`). Typecheck, native static build, and 38/38 artifact gates pass. Ad-blocked Chromium full suite: 195 pass, one existing skip, two actual native recording failures (desktop/mobile). Both isolated exact Debian headless runs also fail to download; UI correctly says export failed and offers retry. Full Chromium attempt did not run test due sandbox socket restriction, not a product result. A standalone native canvas/MediaRecorder probe with advertised VP9+Opus at 1080p returned zero bytes on first audio attempt, while VP8+Opus returned nonzero data, and later VP9 attempts sometimes returned data. This suggests codec startup/empty recording behavior, not yet sufficient to prove an environment-only issue. Prior W16 receipt also reported timeouts under serverless Chromium and isolated native passes under Debian; current isolated failure cannot be waived. Preserve candidate and previous accepted files, no W16 READY/publish mapping and no downstream scope promotion pending corrected evidence. Investigate actual recorder return, independent real-browser comparison and if genuine product defect make a separate minimal fallback fix and exact downstream reconciliation in development. No changes to production or release dates.
+
+Log SHA-256 receipts:
+- W16-switch.log: `d01dbd75057ee6c2427a297d6b86a31ce2b79d833be9294a8153c0ee3bd707ca`
+- W16-type.log: `42ba88fa7c72242f096306d85f62d342409985d4b08949ce2995784b5f3df3b6`
+- W16-build.log: `5754856fcd27bbe303e5a76c685726cb25404b23b130d8cb9ba0de295a7f4d7a`
+- W16-final.log: `d976fc98a3debe44c09238e9e4b12f706f97bc0e0a813d582567c766d3030af3`
+- W16-browser.log: `79cf7062683676a3a39eaba10f493cb254869c4a1a7c5d2f9b258ac68ca59225`
+- W16-isolated-native.log: `5d237945078a989b451b884dad462a3efa04870bcf2d5bd5ae5fcda506d095d7`
+- W16-fullchrome-native.log: `1a8561cc636a4d52535b8ace1f1cc1c741cd2703a50d4098e542714b82af37d9`
