@@ -60,9 +60,11 @@ export async function createMorseVideoBlob({
     };
     // Codec selection happens before encoding. A failed actual encode is
     // reported rather than silently substituting a different recording.
-    const offlineBlob = typeof VideoEncoder !== "undefined"
-      ? await (await import("./morseVideoOffline")).createOfflineMorseVideo(options)
-      : null;
+    const offlineBlob = support.encoder === "software"
+      ? await (await import("./morseVideoSoftware")).createSoftwareMorseVideo(options)
+      : typeof VideoEncoder !== "undefined"
+        ? await (await import("./morseVideoOffline")).createOfflineMorseVideo(options)
+        : null;
     if (!offlineBlob || offlineBlob.size === 0) {
       throw new Error("The verified encoder could not produce video at these settings. No alternate recording was substituted.");
     }

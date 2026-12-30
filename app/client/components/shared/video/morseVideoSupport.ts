@@ -17,6 +17,7 @@ export type MorseVideoFormatSupport = {
   supported: boolean;
   mimeType: string;
   extension: MorseVideoFormatExtension;
+  encoder?: "deterministic" | "software";
   reason: string;
 };
 
