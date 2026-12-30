@@ -1,0 +1,11 @@
+long.webm stream|codec_name=vp8|codec_type=video|width=1920|height=1080
+long.webm stream|codec_name=opus|codec_type=audio|sample_rate=48000
+long.webm format|duration=19.368000
+silent.webm stream|codec_name=vp8|codec_type=video|width=1280|height=720
+silent.webm format|duration=1.895000
+sos1080.webm stream|codec_name=vp8|codec_type=video|width=1920|height=1080
+sos1080.webm stream|codec_name=opus|codec_type=audio|sample_rate=48000
+sos1080.webm format|duration=4.028000
+sos720.webm stream|codec_name=vp8|codec_type=video|width=1280|height=720
+sos720.webm stream|codec_name=opus|codec_type=audio|sample_rate=48000
+sos720.webm format|duration=1.908000
