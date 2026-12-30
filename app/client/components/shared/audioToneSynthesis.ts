@@ -4,7 +4,7 @@ import {
   getAudioTonePresetDefinition,
   sanitizeAudioTonePreset,
   type AudioTonePresetId,
-} from "~/client/components/shared/audioPresetRegistry";
+} from "./audioPresetRegistry";
 
 const TWO_PI = Math.PI * 2;
 

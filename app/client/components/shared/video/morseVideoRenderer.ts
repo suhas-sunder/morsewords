@@ -1,17 +1,17 @@
-import type { AudioTonePresetId } from "~/client/components/shared/audioPresetRegistry";
+import type { AudioTonePresetId } from "../audioPresetRegistry";
 import {
   defaultAttackMs,
   defaultReleaseMs,
   oscillatorLayers,
-} from "~/client/components/shared/audioToneSynthesis";
+} from "../audioToneSynthesis";
 import {
   buildMorseTimeline,
   normalizePlayableMorse,
-} from "~/client/components/shared/morseTiming";
+} from "../morseTiming";
 import {
   normalizeTextForMorse,
   TEXT_TO_MORSE,
-} from "~/client/components/shared/morseUtils";
+} from "../morseUtils";
 
 import type {
   MorseVideoResolution,

@@ -6,7 +6,7 @@ import type {
   CreativeAudioTonePresetId,
   StandardAudioTonePresetId,
   TranslatorAudioPresetId,
-} from "~/client/components/shared/audioSettingsTypes";
+} from "./audioSettingsTypes";
 
 export type {
   AudioPresetAvailabilityFlag,
@@ -16,7 +16,7 @@ export type {
   CreativeAudioTonePresetId,
   StandardAudioTonePresetId,
   TranslatorAudioPresetId,
-} from "~/client/components/shared/audioSettingsTypes";
+} from "./audioSettingsTypes";
 
 export const STANDARD_AUDIO_TONE_PRESETS = [
   "cw_radio",
