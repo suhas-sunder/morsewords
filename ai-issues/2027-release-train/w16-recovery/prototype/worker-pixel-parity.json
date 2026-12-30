@@ -1,0 +1,42 @@
+{
+  "sos18-active": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "sos18-idle": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "soshelp25-active": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "soshelp25-idle": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "sos60-active": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "sos60-idle": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "silent25-active": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "silent25-idle": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "long30-active": {
+    "equal": true,
+    "differentPixels": 0
+  },
+  "long30-idle": {
+    "equal": true,
+    "differentPixels": 0
+  }
+}
