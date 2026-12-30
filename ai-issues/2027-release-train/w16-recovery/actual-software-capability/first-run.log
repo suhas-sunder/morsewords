@@ -1,0 +1,28 @@
+{"name":"720-audio","options":{},"supported":true,"reason":"Software WebM smoke encode passed at the requested resolution and audio setting.","elapsed":2046.199999988079,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+{"name":"1080-audio","options":{"resolution":"1080p"},"supported":true,"reason":"Software WebM smoke encode passed at the requested resolution and audio setting.","elapsed":3014.2000000029802,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+{"name":"720-silent","options":{"audio":false},"supported":true,"reason":"Software WebM smoke encode passed at the requested resolution and audio setting.","elapsed":1389.7999999970198,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+{"name":"missing-font","options":{},"supported":false,"reason":"Software video fonts could not load.","elapsed":317,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2"]}
+{"name":"missing-module","options":{},"supported":false,"reason":"Failed to fetch dynamically imported module: http://127.0.0.1:43452/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","elapsed":115.20000000298023,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs"]}
+{"name":"missing-wasm","options":{},"supported":false,"reason":"Aborted(CompileError: WebAssembly.instantiate(): BufferSource argument is empty). Build with -sASSERTIONS for more info.","elapsed":156.79999999701977,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+{"name":"no-worker-wasm-csp","options":{},"supported":false,"reason":"Failed to fetch dynamically imported module: http://127.0.0.1:43452/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.asm.mjs","elapsed":79.1000000089407,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.asm.mjs"]}
+{"name":"missing-offline-audio","options":{},"supported":false,"reason":"Requested audio cannot be rendered.","elapsed":3.699999988079071,"workers":0,"activeWorkers":0,"network":["/","/entry.js"]}
+{"name":"missing-offline-audio","options":{"audio":false},"supported":true,"reason":"Software WebM smoke encode passed at the requested resolution and audio setting.","elapsed":816.8999999910593,"workers":1,"activeWorkers":0,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+{"name":"cancel","options":{"cancel":true},"supported":false,"reason":"Software capability check cancelled.","elapsed":101.70000000298023,"workers":1,"activeWorkers":1,"network":["/","/entry.js","/morseVideoSoftwareWorker.ts","/fonts/space-mono-latin-700-normal-MN7DYQGK.woff2","/fonts/dm-sans-latin-700-normal-3NSIJ7YI.woff2","/fonts/space-grotesk-latin-700-normal-I3MXRIUZ.woff2","/vendor/libav-webm-6.7.7.1.1/libav-webm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.mjs","/vendor/libav-webm-6.7.7.1.1/libav-6.7.7.1.1-webm.wasm.wasm"]}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: cancel orphan worker
+
+1 !== 0
+
+    at file:///tmp/w16-software-capability/run.mjs:38:11 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 1,
+  expected: 0,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.24.0
