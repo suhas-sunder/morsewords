@@ -1,0 +1,1110 @@
+diff --git a/app/client/components/shared/video/morseVideoExport.ts b/app/client/components/shared/video/morseVideoExport.ts
+index 608799df27257ee88ff89efedec92e9b97647436..2627dbc7b6860937cf80df66d678650ec5ee9a83 100644
+--- a/app/client/components/shared/video/morseVideoExport.ts
++++ b/app/client/components/shared/video/morseVideoExport.ts
+@@ -49,7 +49,7 @@ export async function createMorseVideoBlob({
+   const timeline = buildMorseVideoTimelineFromMorse(morse, audioSettings, text);
+   try {
+     await waitForMorseVideoFonts();
+-    const blob = await recordMorseVideoCanvas({
++    const options = {
+       audioSettings,
+       canvas,
+       mimeType: support.mimeType,
+@@ -58,7 +58,13 @@ export async function createMorseVideoBlob({
+       signal,
+       timeline,
+       onProgress,
+-    });
++    };
++    // Codec selection happens before encoding. A failed actual encode is
++    // reported rather than silently substituting a different recording.
++    const offlineBlob = typeof VideoEncoder !== "undefined"
++      ? await (await import("./morseVideoOffline")).createOfflineMorseVideo(options)
++      : null;
++    const blob = offlineBlob ?? await recordMorseVideoCanvas(options);
+     const expectedContainer = `video/${support.extension}`;
+     if (!blob.type.toLowerCase().startsWith(expectedContainer)) {
+       throw new Error(
+diff --git a/app/client/components/shared/video/morseVideoOffline.ts b/app/client/components/shared/video/morseVideoOffline.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..915598b414bfd4c5009fcd24c596fda17f9276f7
+--- /dev/null
++++ b/app/client/components/shared/video/morseVideoOffline.ts
+@@ -0,0 +1,134 @@
++// Browser-local deterministic encoding. The exact same renderer and tone
++// envelope as the live export are used on a shared media timeline, independent
++// of recorder startup latency, animation scheduling and wall-clock speed.
++import {
++  AudioBufferSource,
++  BufferTarget,
++  CanvasSource,
++  Mp4OutputFormat,
++  Output,
++  WebMOutputFormat,
++  canEncodeAudio,
++  canEncodeVideo,
++  type AudioCodec,
++  type VideoCodec,
++} from "mediabunny";
++import {
++  getMorseVideoExportProfile,
++  getMorseVideoFrameRate,
++  getMorseVideoRecordingOptions,
++  renderMorseVideoFrame,
++  scheduleMorseVideoAudio,
++  throwIfAborted,
++  type recordMorseVideoCanvas,
++} from "./morseVideoRenderer";
++
++type Options = Parameters<typeof recordMorseVideoCanvas>[0];
++
++/** Each event boundary gets a frame, including sub-frame dots and gaps.
++ * Integer microseconds avoid nearly identical floating-point timestamps. */
++export function buildMorseVideoFrameBoundaries(options: Pick<Options, "timeline">) {
++  const { timeline } = options;
++  const duration = Math.round(timeline.durationMs * 1000);
++  const times = new Set<number>([0, duration]);
++  const frameRate = getMorseVideoFrameRate();
++  for (let i = 1; i * 1e6 / frameRate < duration; i++) {
++    times.add(Math.round(i * 1e6 / frameRate));
++  }
++  for (const event of timeline.events) {
++    for (const ms of [event.startMs, event.endMs]) {
++      const us = Math.round(ms * 1000);
++      if (us > 0 && us < duration) times.add(us);
++    }
++  }
++  return [...times].sort((a, b) => a - b);
++}
++
++export async function createOfflineMorseVideo(options: Options): Promise<Blob | null> {
++  const { canvas, audioSettings, settings, timeline, signal, mimeType,
++    resolvedBackgroundStyle, onProgress } = options;
++  throwIfAborted(signal);
++  if (typeof VideoEncoder === "undefined" ||
++      (settings.includeAudioTrack &&
++       (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined"))) {
++    return null;
++  }
++  const frame = { width: canvas.width, height: canvas.height };
++  const profile = getMorseVideoExportProfile(settings.resolution);
++  if (!Number.isFinite(timeline.durationMs) || timeline.durationMs <= 0 ||
++      timeline.durationMs > profile.threshold.maxDurationMs) {
++    throw new Error("This video part exceeds the safe browser encoding duration. Split it into shorter parts.");
++  }
++  const mp4 = mimeType.toLowerCase().startsWith("video/mp4");
++  const recordingOptions = getMorseVideoRecordingOptions({
++    frame, mimeType, includeAudioTrack: settings.includeAudioTrack,
++  });
++  const videoOptions = {
++    width: frame.width,
++    height: frame.height,
++    bitrate: recordingOptions.videoBitsPerSecond,
++    frameRate: getMorseVideoFrameRate(),
++  };
++  const audioOptions = { sampleRate: audioSettings.sampleRate, numberOfChannels: 1, bitrate: 128_000 };
++  // Prefer broadly compatible AVC/AAC in MP4, and actual browser-supported
++  // VP9/Opus if they are unavailable. WebM remains a true WebM file.
++  const pairs: Array<[VideoCodec, AudioCodec]> = mp4
++    ? [["avc", "aac"], ["vp9", "opus"]]
++    : [["vp8", "opus"], ["vp9", "opus"]];
++  let pair: [VideoCodec, AudioCodec] | undefined;
++  for (const candidate of pairs) {
++    if (await canEncodeVideo(candidate[0], videoOptions) &&
++        (!settings.includeAudioTrack || await canEncodeAudio(candidate[1], audioOptions))) {
++      pair = candidate;
++      break;
++    }
++  }
++  throwIfAborted(signal);
++  if (!pair) return null;
++
++  const ctx = canvas.getContext("2d");
++  if (!ctx) throw new Error("Canvas rendering is unavailable in this browser.");
++  const target = new BufferTarget();
++  const output = new Output({ format: mp4 ? new Mp4OutputFormat() : new WebMOutputFormat(), target });
++  const video = new CanvasSource(canvas, { codec: pair[0], bitrate: videoOptions.bitrate });
++  output.addVideoTrack(video);
++  const audio = settings.includeAudioTrack ? new AudioBufferSource({codec: pair[1], bitrate: audioOptions.bitrate}) : null;
++  if (audio) output.addAudioTrack(audio);
++  let complete = false;
++  const abort = () => { void output.cancel().catch(() => undefined); };
++  signal.addEventListener("abort", abort, {once: true});
++  try {
++    let audioBuffer: AudioBuffer | undefined;
++    if (audio) {
++      const sampleCount = Math.ceil(timeline.durationMs * audioSettings.sampleRate / 1000);
++      const offline = new OfflineAudioContext(1, sampleCount, audioSettings.sampleRate);
++      scheduleMorseVideoAudio({audioSettings, context: offline, destination: offline.destination, startAtSeconds: 0, timeline});
++      audioBuffer = await offline.startRendering();
++      throwIfAborted(signal);
++    }
++    await output.start();
++    const audioWrite = audio && audioBuffer ? audio.add(audioBuffer) : Promise.resolve();
++    void audioWrite.catch(() => undefined);
++    const times = buildMorseVideoFrameBoundaries({timeline});
++    for (let i = 0; i < times.length - 1; i++) {
++      throwIfAborted(signal);
++      const from = times[i], to = times[i + 1];
++      // Evaluate just inside this interval; no float rounding across a tone edge.
++      renderMorseVideoFrame({ctx, frame, settings, timeline, resolvedBackgroundStyle,
++        elapsedMs: (from + Math.min(1, (to - from) / 2)) / 1000});
++      await video.add(from / 1e6, (to - from) / 1e6);
++      if (i % 12 === 0 || i === times.length - 2) onProgress?.(to / 1000, timeline.durationMs);
++    }
++    await audioWrite;
++    throwIfAborted(signal);
++    await output.finalize();
++    throwIfAborted(signal);
++    const buffer = target.buffer;
++    if (!buffer?.byteLength) throw new Error("Video encoding produced an empty file.");
++    complete = true;
++    return new Blob([buffer], {type: mp4 ? "video/mp4" : "video/webm"});
++  } finally {
++    signal.removeEventListener("abort", abort);
++    if (!complete) await output.cancel().catch(() => undefined);
++  }
++}
+diff --git a/app/client/components/shared/video/morseVideoRenderer.ts b/app/client/components/shared/video/morseVideoRenderer.ts
+index 8e5cd23fa9278e5c6e857b4abc62c1fe45762c99..0afaa5d124ceb23df839d07a11de03edc0ff31a6 100644
+--- a/app/client/components/shared/video/morseVideoRenderer.ts
++++ b/app/client/components/shared/video/morseVideoRenderer.ts
+@@ -1018,38 +1018,49 @@ export async function recordMorseVideoCanvas({
+       throw new Error("Canvas rendering is unavailable in this browser.");
+     }
+ 
+-    const startDelayMs = audio ? 80 : 0;
+-    renderMorseVideoFrame({
+-      ctx,
+-      elapsedMs: 0,
+-      frame,
+-      settings,
+-      timeline,
+-      resolvedBackgroundStyle,
+-    });
+-
+-    recorder.start(1000);
++    // Start with an explicitly unlit frame. Recorder startup and audio resume
++    // are separate operations, so visualization and sound must use the same
++    // audio clock once a real track exists, rather than independent timeouts.
++    if (audio) await resumeVideoAudioContext(audio.context, signal);
++    const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
++    const requestFrame = () => track?.requestFrame?.();
++    const idleTimeline = { ...timeline, events: [] };
++    const emitIdleFrame = () => {
++      renderMorseVideoFrame({
++        ctx, elapsedMs: 0, frame, settings, timeline: idleTimeline,
++        resolvedBackgroundStyle,
++      });
++      requestFrame();
++    };
++    emitIdleFrame();
++    // MediaRecorder.start() changes state synchronously, but the native
++    // encoder can start asynchronously. Await its actual start event and
++    // provide silent audio samples before the first timed mark.
++    await startMorseRecorder(activeRecorder, signal, emitIdleFrame);
++    const leadMs = 300;
++    const audioStartSeconds = audio ? audio.context.currentTime + leadMs / 1000 : 0;
++    const wallStart = performance.now() + leadMs;
+     if (audio) {
+-      await resumeVideoAudioContext(audio.context, signal);
+       scheduleMorseVideoAudio({
+         audioSettings,
+         context: audio.context,
+         destination: audio.destination,
+-        startAtSeconds: audio.context.currentTime + startDelayMs / 1000,
++        startAtSeconds: audioStartSeconds,
+         timeline,
+       });
+     }
++    const clock = audio
++      ? () => (audio!.context.currentTime - audioStartSeconds) * 1000
++      : () => performance.now() - wallStart;
+     await renderRealtimeFrames({
+-      ctx,
+-      frame,
+-      resolvedBackgroundStyle,
+-      settings,
+-      signal,
+-      startDelayMs,
+-      timeline,
+-      onProgress,
++      ctx, frame, resolvedBackgroundStyle, settings, signal, clock,
++      requestFrame, timeline, onProgress,
+     });
+     throwIfAborted(signal);
++    // A short idle drain allows both the last captured canvas frame and
++    // buffered WebAudio samples to reach the recorder before finalization.
++    await waitForMorseRecorderDrain(250, signal);
++    throwIfAborted(signal);
+     if (recorder.state !== "inactive") recorder.stop();
+     const blob = await recording;
+     if (blob.size === 0) {
+@@ -1108,94 +1119,136 @@ export function renderMorseVideoFrame({
+ }
+ 
+ function renderRealtimeFrames({
+-  ctx,
+-  frame,
+-  resolvedBackgroundStyle,
+-  settings,
+-  signal,
+-  startDelayMs,
+-  timeline,
+-  onProgress,
++  ctx, frame, resolvedBackgroundStyle, settings, signal, clock,
++  requestFrame, timeline, onProgress,
+ }: {
+   ctx: CanvasRenderingContext2D;
+   frame: MorseVideoFrameSize;
+   resolvedBackgroundStyle: ResolvedMorseVideoBackgroundStyle;
+   settings: MorseVideoSettings;
+   signal: AbortSignal;
+-  startDelayMs: number;
++  clock: () => number;
++  requestFrame: () => void;
+   timeline: MorseVideoTimeline;
+   onProgress?: (elapsedMs: number, durationMs: number) => void;
+ }) {
+   const durationMs = timeline.durationMs;
+-  const startAt = performance.now() + startDelayMs;
+-  let lastProgressMs = -1_000;
++  const idleTimeline = { ...timeline, events: [] };
++  let lastProgressMs = -1000;
++  let lastClock = -Infinity;
++  let lastClockWall = performance.now();
++  let eventIndex = 0;
++  let sampledEvent = false;
+ 
+   return new Promise<void>((resolve, reject) => {
+-    let animationFrameId: number | null = null;
+-    let fallbackTimerId: number | null = null;
++    let timer: number | null = null;
+     let settled = false;
+-
+-    const clearScheduledFrame = () => {
+-      if (animationFrameId !== null) {
+-        window.cancelAnimationFrame(animationFrameId);
+-        animationFrameId = null;
+-      }
+-      if (fallbackTimerId !== null) {
+-        window.clearTimeout(fallbackTimerId);
+-        fallbackTimerId = null;
+-      }
+-    };
+-
+     const finish = (error?: unknown) => {
+       if (settled) return;
+       settled = true;
+-      clearScheduledFrame();
+-      if (error !== undefined) reject(error);
+-      else resolve();
+-    };
+-
+-    const scheduleFrame = () => {
+-      let invoked = false;
+-      const invoke = () => {
+-        if (invoked || settled) return;
+-        invoked = true;
+-        clearScheduledFrame();
+-        step();
+-      };
+-      animationFrameId = window.requestAnimationFrame(invoke);
+-      // Browsers pause requestAnimationFrame in hidden/background tabs. A
+-      // timer keeps the real-time recorder moving without synthesizing fake
+-      // elapsed time; background timer throttling may make export slower, but
+-      // it will not leave the job permanently stuck.
+-      fallbackTimerId = window.setTimeout(invoke, Math.ceil(1000 / FRAME_RATE));
++      if (timer !== null) window.clearTimeout(timer);
++      signal.removeEventListener("abort", abort);
++      if (error !== undefined) reject(error); else resolve();
+     };
++    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
++    signal.addEventListener("abort", abort, { once: true });
+ 
+     const step = () => {
+       try {
+         throwIfAborted(signal);
+-        const elapsedMs = Math.max(0, performance.now() - startAt);
+-        renderMorseVideoFrame({
+-          ctx,
+-          elapsedMs: Math.min(durationMs, elapsedMs),
+-          frame,
+-          settings,
+-          timeline,
+-          resolvedBackgroundStyle,
+-        });
+-        if (elapsedMs - lastProgressMs >= 500 || elapsedMs >= durationMs) {
+-          lastProgressMs = elapsedMs;
+-          onProgress?.(Math.min(durationMs, elapsedMs), durationMs);
++        const elapsed = clock();
++        if (!Number.isFinite(elapsed)) throw new Error("Video timing clock is unavailable.");
++        const wall = performance.now();
++        if (elapsed > lastClock + 0.01) {
++          lastClock = elapsed;
++          lastClockWall = wall;
++        } else if (wall - lastClockWall > 5000) {
++          throw new Error("Video timing stopped. Keep this tab active and retry.");
+         }
+-        if (elapsedMs >= durationMs) {
+-          finish();
++        if (elapsed < 0) {
++          renderMorseVideoFrame({ ctx, elapsedMs: 0, frame, settings, timeline: idleTimeline, resolvedBackgroundStyle });
++          requestFrame();
++          timer = window.setTimeout(step, Math.max(1, Math.min(12, -elapsed)));
+           return;
+         }
+-        scheduleFrame();
+-      } catch (error) {
+-        finish(error);
++        while (eventIndex < timeline.events.length && elapsed >= timeline.events[eventIndex].endMs) {
++          const event = timeline.events[eventIndex];
++          if (!sampledEvent && event.endMs > event.startMs) {
++            throw new Error("The browser missed a Morse signal interval during capture. Retry with this tab active or lower the export resolution.");
++          }
++          eventIndex++;
++          sampledEvent = false;
++        }
++        const event = timeline.events[eventIndex];
++        if (event && elapsed >= event.startMs && elapsed < event.endMs) sampledEvent = true;
++        renderMorseVideoFrame({ ctx, elapsedMs: Math.min(durationMs, elapsed), frame, settings, timeline, resolvedBackgroundStyle });
++        requestFrame();
++        if (elapsed - lastProgressMs >= 500 || elapsed >= durationMs) {
++          lastProgressMs = elapsed;
++          onProgress?.(Math.min(durationMs, elapsed), durationMs);
++        }
++        if (elapsed >= durationMs) { finish(); return; }
++        const boundary = event ? (elapsed < event.startMs ? event.startMs : event.endMs) : durationMs;
++        timer = window.setTimeout(step, Math.max(1, Math.min(12, boundary - elapsed)));
++      } catch (error) { finish(error); }
++    };
++    step();
++  });
++}
++
++function startMorseRecorder(
++  recorder: MediaRecorder,
++  signal: AbortSignal,
++  emitIdleFrame: () => void,
++) {
++  return new Promise<void>((resolve, reject) => {
++    let timer: number | undefined;
++    let frames: number | undefined;
++    let settled = false;
++    const finish = (error?: Error) => {
++      if (settled) return;
++      settled = true;
++      if (timer !== undefined) window.clearTimeout(timer);
++      if (frames !== undefined) window.clearInterval(frames);
++      signal.removeEventListener("abort", abort);
++      recorder.onstart = null;
++      if (error) reject(error); else resolve();
++    };
++    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
++    signal.addEventListener("abort", abort, { once: true });
++    recorder.onstart = () => finish();
++    timer = window.setTimeout(() => finish(new Error("The browser did not start the video encoder. Retry with this tab active.")), 5000);
++    try {
++      throwIfAborted(signal);
++      recorder.start(1000);
++      // Some encoders fire start only after receiving their first canvas
++      // frame. Keep feeding the unlit scene while waiting, not timed marks.
++      // In particular, a pre-start frame cannot bootstrap every A/V muxer.
++      if (!settled) {
++        const feed = () => {
++          try { emitIdleFrame(); }
++          catch (error) { finish(error instanceof Error ? error : new Error(String(error))); }
++        };
++        frames = window.setInterval(feed, 30);
++        feed();
+       }
++    } catch (error) {
++      finish(error instanceof Error ? error : new Error(String(error)));
++    }
++  });
++}
++
++function waitForMorseRecorderDrain(ms: number, signal: AbortSignal) {
++  return new Promise<void>((resolve, reject) => {
++    const finish = (error?: Error) => {
++      window.clearTimeout(timer);
++      signal.removeEventListener("abort", abort);
++      if (error) reject(error); else resolve();
+     };
+-    scheduleFrame();
++    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
++    const timer = window.setTimeout(() => finish(), ms);
++    signal.addEventListener("abort", abort, { once: true });
++    if (signal.aborted) abort();
+   });
+ }
+ 
+@@ -1230,7 +1283,8 @@ function captureCanvasStream(canvas: HTMLCanvasElement) {
+   if (typeof capture !== "function") {
+     throw new Error("Canvas video capture is unavailable in this browser.");
+   }
+-  return capture.call(canvas, FRAME_RATE);
++  // Capture at a higher rate for legacy recorder timing; offline export remains 24 fps plus exact event boundaries.
++  return capture.call(canvas, 60);
+ }
+ 
+ function createMorseVideoAudioTrack({
+@@ -1253,6 +1307,14 @@ function createMorseVideoAudioTrack({
+   });
+   try {
+     const destination = context.createMediaStreamDestination();
++    // Ensure the recording stream emits real silent samples from startup,
++    // rather than materializing its audio track at the first Morse tone.
++    const silence = context.createOscillator();
++    const mute = context.createGain();
++    mute.gain.value = 0;
++    silence.connect(mute);
++    mute.connect(destination);
++    silence.start();
+     return {
+       context,
+       destination,
+@@ -1264,7 +1326,7 @@ function createMorseVideoAudioTrack({
+   }
+ }
+ 
+-function scheduleMorseVideoAudio({
++export function scheduleMorseVideoAudio({
+   audioSettings,
+   context,
+   destination,
+@@ -1272,8 +1334,8 @@ function scheduleMorseVideoAudio({
+   timeline,
+ }: {
+   audioSettings: MorseVideoAudioSettings;
+-  context: AudioContext;
+-  destination: MediaStreamAudioDestinationNode;
++  context: BaseAudioContext;
++  destination: AudioNode;
+   startAtSeconds: number;
+   timeline: MorseVideoTimeline;
+ }) {
+@@ -2821,7 +2883,7 @@ function withAlpha(hex: string, alpha: number) {
+   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+ }
+ 
+-function throwIfAborted(signal: AbortSignal) {
++export function throwIfAborted(signal: AbortSignal) {
+   if (signal.aborted) {
+     throw new DOMException("Video download cancelled.", "AbortError");
+   }
+diff --git a/app/client/components/shared/video/morseVideoSupport.ts b/app/client/components/shared/video/morseVideoSupport.ts
+index 9e44032fee082ecc73714373ac6384a2ef41ac0d..ae549bf1b25bbbb2ce1a86d1afdb85e08590dcc9 100644
+--- a/app/client/components/shared/video/morseVideoSupport.ts
++++ b/app/client/components/shared/video/morseVideoSupport.ts
+@@ -70,7 +70,7 @@ export function detectMorseVideoSupport(): MorseVideoSupport {
+     reason: `${preferredSupport.label} video export is available in this browser.`,
+     audioTrackSupported,
+     audioTrackReason: audioTrackSupported
+-      ? "Synchronized audio tracks are available."
++      ? "Audio tracks are available. Browsers without offline encoding record in real time; keep this tab active and retry if capture timing fails."
+       : "Audio tracks are unavailable in this browser; video can still export silently.",
+     formats,
+   };
+diff --git a/package-lock.json b/package-lock.json
+index bd1af0d38710397079ab98695e942069e6eba835..dd1e66989f753ae6465031171ffc5f32116aca74 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -17,6 +17,7 @@
+         "fflate": "^0.8.3",
+         "html-to-image": "1.11.13",
+         "isbot": "^5.1.27",
++        "mediabunny": "1.66.8",
+         "morgan": "^1.10.0",
+         "pdf-lib": "^1.17.1",
+         "pdfjs-dist": "^4.10.38",
+@@ -2167,6 +2168,21 @@
+         "@types/node": "*"
+       }
+     },
++    "node_modules/@types/dom-mediacapture-transform": {
++      "version": "0.1.12",
++      "resolved": "https://registry.npmjs.org/@types/dom-mediacapture-transform/-/dom-mediacapture-transform-0.1.12.tgz",
++      "integrity": "sha512-d7/QsLRwF864A5mgIM/YrfiglHoYn7zgCcAoJgW404r+2DwnNr7EBbLnCWpmOMgH8y0te73L1AV6H1bmauaWFw==",
++      "license": "MIT",
++      "dependencies": {
++        "@types/dom-webcodecs": "*"
++      }
++    },
++    "node_modules/@types/dom-webcodecs": {
++      "version": "0.1.13",
++      "resolved": "https://registry.npmjs.org/@types/dom-webcodecs/-/dom-webcodecs-0.1.13.tgz",
++      "integrity": "sha512-O5hkiFIcjjszPIYyUSyvScyvrBoV3NOEEZx/pMlsu44TKzWNkLVBBxnxJz42in5n3QIolYOcBYFCPZZ0h8SkwQ==",
++      "license": "MIT"
++    },
+     "node_modules/@types/estree": {
+       "version": "1.0.8",
+       "resolved": "https://registry.npmjs.org/@types/estree/-/estree-1.0.8.tgz",
+@@ -3730,6 +3746,24 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/mediabunny": {
++      "version": "1.66.8",
++      "resolved": "https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz",
++      "integrity": "sha512-/1FZuI/nWLOxvDSNTyTh5dYaVenQvAzfBm3c+jkVCiaPeuR1rSoEKS5plM8l8cJxp2TLD3BhNNtYVp4lHkh4Og==",
++      "license": "MPL-2.0",
++      "workspaces": [
++        ".",
++        "packages/*"
++      ],
++      "dependencies": {
++        "@types/dom-mediacapture-transform": "^0.1.11",
++        "@types/dom-webcodecs": "0.1.13"
++      },
++      "funding": {
++        "type": "individual",
++        "url": "https://github.com/sponsors/Vanilagy"
++      }
++    },
+     "node_modules/merge-descriptors": {
+       "version": "2.0.0",
+       "resolved": "https://registry.npmjs.org/merge-descriptors/-/merge-descriptors-2.0.0.tgz",
+diff --git a/package.json b/package.json
+index 030f1f71ec71fe06c36173cf3144d2f909b2a2cb..44c8f9df0ff05a25ae527ab4eecbf6b7d282b0ef 100644
+--- a/package.json
++++ b/package.json
+@@ -146,6 +146,7 @@
+     "fflate": "^0.8.3",
+     "html-to-image": "1.11.13",
+     "isbot": "^5.1.27",
++    "mediabunny": "1.66.8",
+     "morgan": "^1.10.0",
+     "pdf-lib": "^1.17.1",
+     "pdfjs-dist": "^4.10.38",
+diff --git a/public/licenses/mediabunny-1.66.8-LICENSE.txt b/public/licenses/mediabunny-1.66.8-LICENSE.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0a1fa1482eea82e19510e7920cbe3a03e41f691
+--- /dev/null
++++ b/public/licenses/mediabunny-1.66.8-LICENSE.txt
+@@ -0,0 +1,373 @@
++Mozilla Public License Version 2.0
++==================================
++
++1. Definitions
++--------------
++
++1.1. "Contributor"
++    means each individual or legal entity that creates, contributes to
++    the creation of, or owns Covered Software.
++
++1.2. "Contributor Version"
++    means the combination of the Contributions of others (if any) used
++    by a Contributor and that particular Contributor's Contribution.
++
++1.3. "Contribution"
++    means Covered Software of a particular Contributor.
++
++1.4. "Covered Software"
++    means Source Code Form to which the initial Contributor has attached
++    the notice in Exhibit A, the Executable Form of such Source Code
++    Form, and Modifications of such Source Code Form, in each case
++    including portions thereof.
++
++1.5. "Incompatible With Secondary Licenses"
++    means
++
++    (a) that the initial Contributor has attached the notice described
++        in Exhibit B to the Covered Software; or
++
++    (b) that the Covered Software was made available under the terms of
++        version 1.1 or earlier of the License, but not also under the
++        terms of a Secondary License.
++
++1.6. "Executable Form"
++    means any form of the work other than Source Code Form.
++
++1.7. "Larger Work"
++    means a work that combines Covered Software with other material, in
++    a separate file or files, that is not Covered Software.
++
++1.8. "License"
++    means this document.
++
++1.9. "Licensable"
++    means having the right to grant, to the maximum extent possible,
++    whether at the time of the initial grant or subsequently, any and
++    all of the rights conveyed by this License.
++
++1.10. "Modifications"
++    means any of the following:
++
++    (a) any file in Source Code Form that results from an addition to,
++        deletion from, or modification of the contents of Covered
++        Software; or
++
++    (b) any new file in Source Code Form that contains any Covered
++        Software.
++
++1.11. "Patent Claims" of a Contributor
++    means any patent claim(s), including without limitation, method,
++    process, and apparatus claims, in any patent Licensable by such
++    Contributor that would be infringed, but for the grant of the
++    License, by the making, using, selling, offering for sale, having
++    made, import, or transfer of either its Contributions or its
++    Contributor Version.
++
++1.12. "Secondary License"
++    means either the GNU General Public License, Version 2.0, the GNU
++    Lesser General Public License, Version 2.1, the GNU Affero General
++    Public License, Version 3.0, or any later versions of those
++    licenses.
++
++1.13. "Source Code Form"
++    means the form of the work preferred for making modifications.
++
++1.14. "You" (or "Your")
++    means an individual or a legal entity exercising rights under this
++    License. For legal entities, "You" includes any entity that
++    controls, is controlled by, or is under common control with You. For
++    purposes of this definition, "control" means (a) the power, direct
++    or indirect, to cause the direction or management of such entity,
++    whether by contract or otherwise, or (b) ownership of more than
++    fifty percent (50%) of the outstanding shares or beneficial
++    ownership of such entity.
++
++2. License Grants and Conditions
++--------------------------------
++
++2.1. Grants
++
++Each Contributor hereby grants You a world-wide, royalty-free,
++non-exclusive license:
++
++(a) under intellectual property rights (other than patent or trademark)
++    Licensable by such Contributor to use, reproduce, make available,
++    modify, display, perform, distribute, and otherwise exploit its
++    Contributions, either on an unmodified basis, with Modifications, or
++    as part of a Larger Work; and
++
++(b) under Patent Claims of such Contributor to make, use, sell, offer
++    for sale, have made, import, and otherwise transfer either its
++    Contributions or its Contributor Version.
++
++2.2. Effective Date
++
++The licenses granted in Section 2.1 with respect to any Contribution
++become effective for each Contribution on the date the Contributor first
++distributes such Contribution.
++
++2.3. Limitations on Grant Scope
++
++The licenses granted in this Section 2 are the only rights granted under
++this License. No additional rights or licenses will be implied from the
++distribution or licensing of Covered Software under this License.
++Notwithstanding Section 2.1(b) above, no patent license is granted by a
++Contributor:
++
++(a) for any code that a Contributor has removed from Covered Software;
++    or
++
++(b) for infringements caused by: (i) Your and any other third party's
++    modifications of Covered Software, or (ii) the combination of its
++    Contributions with other software (except as part of its Contributor
++    Version); or
++
++(c) under Patent Claims infringed by Covered Software in the absence of
++    its Contributions.
++
++This License does not grant any rights in the trademarks, service marks,
++or logos of any Contributor (except as may be necessary to comply with
++the notice requirements in Section 3.4).
++
++2.4. Subsequent Licenses
++
++No Contributor makes additional grants as a result of Your choice to
++distribute the Covered Software under a subsequent version of this
++License (see Section 10.2) or under the terms of a Secondary License (if
++permitted under the terms of Section 3.3).
++
++2.5. Representation
++
++Each Contributor represents that the Contributor believes its
++Contributions are its original creation(s) or it has sufficient rights
++to grant the rights to its Contributions conveyed by this License.
++
++2.6. Fair Use
++
++This License is not intended to limit any rights You have under
++applicable copyright doctrines of fair use, fair dealing, or other
++equivalents.
++
++2.7. Conditions
++
++Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
++in Section 2.1.
++
++3. Responsibilities
++-------------------
++
++3.1. Distribution of Source Form
++
++All distribution of Covered Software in Source Code Form, including any
++Modifications that You create or to which You contribute, must be under
++the terms of this License. You must inform recipients that the Source
++Code Form of the Covered Software is governed by the terms of this
++License, and how they can obtain a copy of this License. You may not
++attempt to alter or restrict the recipients' rights in the Source Code
++Form.
++
++3.2. Distribution of Executable Form
++
++If You distribute Covered Software in Executable Form then:
++
++(a) such Covered Software must also be made available in Source Code
++    Form, as described in Section 3.1, and You must inform recipients of
++    the Executable Form how they can obtain a copy of such Source Code
++    Form by reasonable means in a timely manner, at a charge no more
++    than the cost of distribution to the recipient; and
++
++(b) You may distribute such Executable Form under the terms of this
++    License, or sublicense it under different terms, provided that the
++    license for the Executable Form does not attempt to limit or alter
++    the recipients' rights in the Source Code Form under this License.
++
++3.3. Distribution of a Larger Work
++
++You may create and distribute a Larger Work under terms of Your choice,
++provided that You also comply with the requirements of this License for
++the Covered Software. If the Larger Work is a combination of Covered
++Software with a work governed by one or more Secondary Licenses, and the
++Covered Software is not Incompatible With Secondary Licenses, this
++License permits You to additionally distribute such Covered Software
++under the terms of such Secondary License(s), so that the recipient of
++the Larger Work may, at their option, further distribute the Covered
++Software under the terms of either this License or such Secondary
++License(s).
++
++3.4. Notices
++
++You may not remove or alter the substance of any license notices
++(including copyright notices, patent notices, disclaimers of warranty,
++or limitations of liability) contained within the Source Code Form of
++the Covered Software, except that You may alter any license notices to
++the extent required to remedy known factual inaccuracies.
++
++3.5. Application of Additional Terms
++
++You may choose to offer, and to charge a fee for, warranty, support,
++indemnity or liability obligations to one or more recipients of Covered
++Software. However, You may do so only on Your own behalf, and not on
++behalf of any Contributor. You must make it absolutely clear that any
++such warranty, support, indemnity, or liability obligation is offered by
++You alone, and You hereby agree to indemnify every Contributor for any
++liability incurred by such Contributor as a result of warranty, support,
++indemnity or liability terms You offer. You may include additional
++disclaimers of warranty and limitations of liability specific to any
++jurisdiction.
++
++4. Inability to Comply Due to Statute or Regulation
++---------------------------------------------------
++
++If it is impossible for You to comply with any of the terms of this
++License with respect to some or all of the Covered Software due to
++statute, judicial order, or regulation then You must: (a) comply with
++the terms of this License to the maximum extent possible; and (b)
++describe the limitations and the code they affect. Such description must
++be placed in a text file included with all distributions of the Covered
++Software under this License. Except to the extent prohibited by statute
++or regulation, such description must be sufficiently detailed for a
++recipient of ordinary skill to be able to understand it.
++
++5. Termination
++--------------
++
++5.1. The rights granted under this License will terminate automatically
++if You fail to comply with any of its terms. However, if You become
++compliant, then the rights granted under this License from a particular
++Contributor are reinstated (a) provisionally, unless and until such
++Contributor explicitly and finally terminates Your grants, and (b) on an
++ongoing basis, if such Contributor fails to notify You of the
++non-compliance by some reasonable means prior to 60 days after You have
++come back into compliance. Moreover, Your grants from a particular
++Contributor are reinstated on an ongoing basis if such Contributor
++notifies You of the non-compliance by some reasonable means, this is the
++first time You have received notice of non-compliance with this License
++from such Contributor, and You become compliant prior to 30 days after
++Your receipt of the notice.
++
++5.2. If You initiate litigation against any entity by asserting a patent
++infringement claim (excluding declaratory judgment actions,
++counter-claims, and cross-claims) alleging that a Contributor Version
++directly or indirectly infringes any patent, then the rights granted to
++You by any and all Contributors for the Covered Software under Section
++2.1 of this License shall terminate.
++
++5.3. In the event of termination under Sections 5.1 or 5.2 above, all
++end user license agreements (excluding distributors and resellers) which
++have been validly granted by You or Your distributors under this License
++prior to termination shall survive termination.
++
++************************************************************************
++*                                                                      *
++*  6. Disclaimer of Warranty                                           *
++*  -------------------------                                           *
++*                                                                      *
++*  Covered Software is provided under this License on an "as is"       *
++*  basis, without warranty of any kind, either expressed, implied, or  *
++*  statutory, including, without limitation, warranties that the       *
++*  Covered Software is free of defects, merchantable, fit for a        *
++*  particular purpose or non-infringing. The entire risk as to the     *
++*  quality and performance of the Covered Software is with You.        *
++*  Should any Covered Software prove defective in any respect, You     *
++*  (not any Contributor) assume the cost of any necessary servicing,   *
++*  repair, or correction. This disclaimer of warranty constitutes an   *
++*  essential part of this License. No use of any Covered Software is   *
++*  authorized under this License except under this disclaimer.         *
++*                                                                      *
++************************************************************************
++
++************************************************************************
++*                                                                      *
++*  7. Limitation of Liability                                          *
++*  --------------------------                                          *
++*                                                                      *
++*  Under no circumstances and under no legal theory, whether tort      *
++*  (including negligence), contract, or otherwise, shall any           *
++*  Contributor, or anyone who distributes Covered Software as          *
++*  permitted above, be liable to You for any direct, indirect,         *
++*  special, incidental, or consequential damages of any character      *
++*  including, without limitation, damages for lost profits, loss of    *
++*  goodwill, work stoppage, computer failure or malfunction, or any    *
++*  and all other commercial damages or losses, even if such party      *
++*  shall have been informed of the possibility of such damages. This   *
++*  limitation of liability shall not apply to liability for death or   *
++*  personal injury resulting from such party's negligence to the       *
++*  extent applicable law prohibits such limitation. Some               *
++*  jurisdictions do not allow the exclusion or limitation of           *
++*  incidental or consequential damages, so this exclusion and          *
++*  limitation may not apply to You.                                    *
++*                                                                      *
++************************************************************************
++
++8. Litigation
++-------------
++
++Any litigation relating to this License may be brought only in the
++courts of a jurisdiction where the defendant maintains its principal
++place of business and such litigation shall be governed by laws of that
++jurisdiction, without reference to its conflict-of-law provisions.
++Nothing in this Section shall prevent a party's ability to bring
++cross-claims or counter-claims.
++
++9. Miscellaneous
++----------------
++
++This License represents the complete agreement concerning the subject
++matter hereof. If any provision of this License is held to be
++unenforceable, such provision shall be reformed only to the extent
++necessary to make it enforceable. Any law or regulation which provides
++that the language of a contract shall be construed against the drafter
++shall not be used to construe this License against a Contributor.
++
++10. Versions of the License
++---------------------------
++
++10.1. New Versions
++
++Mozilla Foundation is the license steward. Except as provided in Section
++10.3, no one other than the license steward has the right to modify or
++publish new versions of this License. Each version will be given a
++distinguishing version number.
++
++10.2. Effect of New Versions
++
++You may distribute the Covered Software under the terms of the version
++of the License under which You originally received the Covered Software,
++or under the terms of any subsequent version published by the license
++steward.
++
++10.3. Modified Versions
++
++If you create software not governed by this License, and you want to
++create a new license for such software, you may create and use a
++modified version of this License if you rename the license and remove
++any references to the name of the license steward (except to note that
++such modified license differs from this License).
++
++10.4. Distributing Source Code Form that is Incompatible With Secondary
++Licenses
++
++If You choose to distribute Source Code Form that is Incompatible With
++Secondary Licenses under the terms of this version of the License, the
++notice described in Exhibit B of this License must be attached.
++
++Exhibit A - Source Code Form License Notice
++-------------------------------------------
++
++  This Source Code Form is subject to the terms of the Mozilla Public
++  License, v. 2.0. If a copy of the MPL was not distributed with this
++  file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++If it is not possible or desirable to put the notice in a particular
++file, then You may include the notice in a location (such as a LICENSE
++file in a relevant directory) where a recipient would be likely to look
++for such a notice.
++
++You may add additional accurate notices of copyright ownership.
++
++Exhibit B - "Incompatible With Secondary Licenses" Notice
++---------------------------------------------------------
++
++  This Source Code Form is "Incompatible With Secondary Licenses", as
++  defined by the Mozilla Public License, v. 2.0.
+diff --git a/public/licenses/mediabunny-1.66.8-NOTICE.txt b/public/licenses/mediabunny-1.66.8-NOTICE.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3fc35ed36058459a751a33e2d2f403e504b0bddc
+--- /dev/null
++++ b/public/licenses/mediabunny-1.66.8-NOTICE.txt
+@@ -0,0 +1 @@
++Mediabunny 1.66.8, MPL-2.0; exact unmodified published npm source package and license available in this directory. Upstream: https://github.com/Vanilagy/mediabunny; https://www.npmjs.com/package/mediabunny/v/1.66.8.
+diff --git a/tests/qa-robustness-review/morse-book-page.spec.ts b/tests/qa-robustness-review/morse-book-page.spec.ts
+index 95dc131c96abd14c9a09aca1a85bab5a7419c309..3ec313a7e3cf535c6cf8df71c2a749ffb34ab4c1 100644
+--- a/tests/qa-robustness-review/morse-book-page.spec.ts
++++ b/tests/qa-robustness-review/morse-book-page.spec.ts
+@@ -1069,6 +1069,8 @@ async function chooseBookOutputType(page: Page, outputType: "audio" | "video") {
+ 
+ async function installFastBookVideoRecorder(page: Page) {
+   await page.addInitScript(() => {
++    // Force the legacy path for this mocked recorder.
++    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
+     class FakeMediaRecorder {
+       static isTypeSupported(type: string) {
+         return type.startsWith("video/mp4") || type.startsWith("video/webm");
+@@ -1076,6 +1078,7 @@ async function installFastBookVideoRecorder(page: Page) {
+ 
+       state = "inactive";
+       ondataavailable: ((event: BlobEvent) => void) | null = null;
++      onstart: (() => void) | null = null;
+       onstop: (() => void) | null = null;
+       readonly mimeType: string;
+ 
+@@ -1085,6 +1088,7 @@ async function installFastBookVideoRecorder(page: Page) {
+ 
+       start() {
+         this.state = "recording";
++        window.setTimeout(() => this.onstart?.(), 0);
+       }
+ 
+       stop() {
+diff --git a/tests/qa-robustness-review/morse-video-generator.spec.ts b/tests/qa-robustness-review/morse-video-generator.spec.ts
+index 4f866588e39b76f77906ed1248fa31a549c2218d..a00c5a0921d2f4243056a07b8b2920f4f192fa0a 100644
+--- a/tests/qa-robustness-review/morse-video-generator.spec.ts
++++ b/tests/qa-robustness-review/morse-video-generator.spec.ts
+@@ -33,9 +33,11 @@ async function openVideoGenerator(page: Page) {
+ 
+ async function installFastVideoRecorder(
+   page: Page,
+-  options: { mismatchedMp4?: boolean; mp4?: boolean } = {},
++  options: { mismatchedMp4?: boolean; mp4?: boolean; startAfterFrame?: boolean } = {},
+ ) {
+-  await page.addInitScript(({ mismatchedMp4, supportsMp4 }) => {
++  await page.addInitScript(({ mismatchedMp4, supportsMp4, startAfterFrame }) => {
++    // This harness intentionally exercises the legacy recorder.
++    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
+     Object.defineProperty(window, "__morseVideoRecorderMimeTypes", {
+       configurable: true,
+       value: [] as string[],
+@@ -57,6 +59,7 @@ async function installFastVideoRecorder(
+       writable: true,
+     });
+ 
++    let pendingStart: (() => void) | undefined;
+     class FakeMediaStreamTrack {
+       readonly kind: "audio" | "video";
+       private stopped = false;
+@@ -65,6 +68,12 @@ async function installFastVideoRecorder(
+         this.kind = kind;
+       }
+ 
++      requestFrame() {
++        const start = pendingStart;
++        pendingStart = undefined;
++        start?.();
++      }
++
+       stop() {
+         if (this.stopped) return;
+         this.stopped = true;
+@@ -114,6 +123,7 @@ async function installFastVideoRecorder(
+ 
+       state = "inactive";
+       ondataavailable: ((event: BlobEvent) => void) | null = null;
++      onstart: (() => void) | null = null;
+       onerror: (() => void) | null = null;
+       onstop: (() => void) | null = null;
+       readonly mimeType: string;
+@@ -132,6 +142,9 @@ async function installFastVideoRecorder(
+ 
+       start() {
+         this.state = "recording";
++        const announceStart = () => window.setTimeout(() => this.onstart?.(), 0);
++        if (startAfterFrame) pendingStart = announceStart;
++        else announceStart();
+       }
+ 
+       stop() {
+@@ -184,6 +197,7 @@ async function installFastVideoRecorder(
+   }, {
+     mismatchedMp4: Boolean(options.mismatchedMp4),
+     supportsMp4: Boolean(options.mp4),
++    startAfterFrame: Boolean(options.startAfterFrame),
+   });
+ }
+ 
+@@ -1181,6 +1195,20 @@ test.describe("Morse code video generator", () => {
+     ).toHaveCount(0);
+   });
+ 
++  test("feeds an idle frame after start when the encoder requires input to become ready", async ({
++    page,
++  }, testInfo) => {
++    await installFastVideoRecorder(page, { startAfterFrame: true });
++    await openVideoGenerator(page);
++    const audioTrack = page.getByRole("button", { name: "Include audio track" });
++    if (await audioTrack.isEnabled()) await audioTrack.click();
++    await page.getByLabel("Message to turn into a Morse code video").fill("E");
++    await page.getByLabel("File name").fill("start-after-frame");
++    const video = await downloadVideoFile(page, testInfo);
++    expect(video.filename).toBe("start-after-frame.webm");
++    expect(video.bytes.toString("utf8")).toContain("WEBM-MORSE-VIDEO");
++  });
++
+   test("native MediaRecorder keeps real video MIME types aligned with filenames", async ({
+     page,
+   }, testInfo) => {
+diff --git a/tests/qa-robustness-review/new-routes-seo-faq.spec.ts b/tests/qa-robustness-review/new-routes-seo-faq.spec.ts
+index d9e8e8d9a23b76970eeb0e8dc3f611304068ad1b..29df49edf75b16bd950bb1ea108b59569fe90a35 100644
+--- a/tests/qa-robustness-review/new-routes-seo-faq.spec.ts
++++ b/tests/qa-robustness-review/new-routes-seo-faq.spec.ts
+@@ -201,6 +201,8 @@ test.describe("new book and video route SEO FAQ schema", () => {
+   }, testInfo: TestInfo) => {
+     const consoleEntries = collectConsoleErrors(page);
+     await page.addInitScript(() => {
++      // Force the legacy path for this mocked recorder.
++      Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
+       class FakeMediaRecorder {
+         static isTypeSupported(type: string) {
+           return type.startsWith("video/webm");
+@@ -208,6 +210,7 @@ test.describe("new book and video route SEO FAQ schema", () => {
+ 
+         state = "inactive";
+         ondataavailable: ((event: BlobEvent) => void) | null = null;
++        onstart: (() => void) | null = null;
+         onstop: (() => void) | null = null;
+         readonly mimeType: string;
+ 
+@@ -217,6 +220,7 @@ test.describe("new book and video route SEO FAQ schema", () => {
+ 
+         start() {
+           this.state = "recording";
++          window.setTimeout(() => this.onstart?.(), 0);
+         }
+ 
+         stop() {
