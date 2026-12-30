@@ -1,0 +1,6 @@
+{"mode":"no-both","format":"webm","filename":"morse-code-video.webm","bytes":123037,"requestedAudio":"true","liveBookAudio":true}
+{"mode":"no-both","format":"mp4","filename":"morse-code-video.mp4","bytes":89920,"requestedAudio":"true","liveBookAudio":true}
+{"mode":"no-audio","format":"webm","filename":"morse-code-video.webm","bytes":86508,"requestedAudio":"false","liveBookAudio":true}
+{"mode":"no-audio","format":"mp4","filename":"morse-code-video.mp4","bytes":73692,"requestedAudio":"false","liveBookAudio":true}
+{"mode":"no-video","noDownload":true,"liveBookAudio":true}
+{"mode":"stale-1080p-rejection","delayed":3,"resolved":3,"selected":"webm","enabledAfterOldResult":true}
