@@ -86,8 +86,8 @@ import {
   getMorseVideoExportProfile,
   type MorseVideoAudioSettings,
 } from "~/client/components/shared/video/morseVideoRenderer";
+import { probeMorseVideoExportCapability, resolveDeterministicMorseVideoSupport, type MorseVideoExportCapability } from "~/client/components/shared/video/morseVideoExportCapability";
 import {
-  detectMorseVideoSupport,
   getMorseVideoFormatSupport,
   getPreferredMorseVideoFormat,
   MORSE_VIDEO_FORMATS,
@@ -159,8 +159,17 @@ export default function MorseVideoGeneratorTool() {
     44100,
   );
   const [fileName, setFileName] = React.useState("morse-code-video");
-  const [videoSupport, setVideoSupport] =
-    React.useState<MorseVideoSupport | null>(null);
+  const [capabilityResult, setCapabilityResult] = React.useState<{
+    key: string;
+    capabilities: MorseVideoExportCapability[];
+  } | null>(null);
+  const capabilityKey = `${videoSettings.resolution}:${sampleRate}`;
+  const videoSupport = React.useMemo(() =>
+    capabilityResult?.key === capabilityKey
+      ? resolveDeterministicMorseVideoSupport(capabilityResult.capabilities, videoSettings.includeAudioTrack)
+      : null,
+    [capabilityResult, capabilityKey, videoSettings.includeAudioTrack],
+  );
   const [hydrated, setHydrated] = React.useState(false);
   const [preferencesLoaded, setPreferencesLoaded] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
@@ -199,33 +208,27 @@ export default function MorseVideoGeneratorTool() {
     setSampleRate(preferences.sampleRate);
     setFileName(preferences.fileName);
     setPreferencesLoaded(true);
-    setVideoSupport(verifyNativeVideoSupport(detectMorseVideoSupport()));
     setHydrated(true);
   }, []);
 
   const audioTrackAvailable = videoSupport?.audioTrackSupported ?? true;
+  const preferredFormatInitialized = React.useRef(false);
+  React.useEffect(() => {
+    if (!preferencesLoaded) return;
+    let active = true;
+    setCapabilityResult(null);
+    void probeMorseVideoExportCapability({ resolution: videoSettings.resolution, sampleRate })
+      .catch(() => [])
+      .then(capabilities => {
+        if (active) setCapabilityResult({ key: capabilityKey, capabilities });
+      });
+    return () => { active = false; };
+  }, [preferencesLoaded, capabilityKey, videoSettings.resolution, sampleRate]);
 
   React.useEffect(() => {
-    if (!videoSupport || videoSupport.audioTrackSupported) return;
-    setVideoSettings((current) =>
-      current.includeAudioTrack
-        ? sanitizeMorseVideoSettings({
-            ...current,
-            includeAudioTrack: false,
-          })
-        : current,
-    );
-  }, [videoSupport]);
-
-  React.useEffect(() => {
-    if (!videoSupport?.supported) return;
-    setSelectedVideoFormat((current) => {
-      const currentSupport = getMorseVideoFormatSupport(videoSupport, current);
-      if (!currentSupport.supported) {
-        return getPreferredMorseVideoFormat(videoSupport);
-      }
-      return current === "webm" ? getPreferredMorseVideoFormat(videoSupport) : current;
-    });
+    if (!videoSupport?.supported || preferredFormatInitialized.current) return;
+    preferredFormatInitialized.current = true;
+    setSelectedVideoFormat(getPreferredMorseVideoFormat(videoSupport));
   }, [videoSupport]);
 
   React.useEffect(() => {
@@ -309,12 +312,8 @@ export default function MorseVideoGeneratorTool() {
   const supportReady = hydrated && videoSupport !== null;
   const effectiveVideoSettings = React.useMemo(
     () =>
-      sanitizeMorseVideoSettings({
-        ...videoSettings,
-        includeAudioTrack:
-          videoSettings.includeAudioTrack && Boolean(audioTrackAvailable),
-      }),
-    [audioTrackAvailable, videoSettings],
+      sanitizeMorseVideoSettings(videoSettings),
+    [videoSettings],
   );
   const renderVideoSettings = React.useMemo(() => {
     if (
@@ -1208,7 +1207,7 @@ function VideoSettingsEditor({
   support: MorseVideoSupport | null;
   tonePresetId: string;
 }) {
-  const audioControlsVisible = settings.includeAudioTrack && audioTrackAvailable;
+  const audioControlsVisible = settings.includeAudioTrack;
 
   return (
     <details className="group" open>
@@ -1335,14 +1334,13 @@ function VideoSettingsEditor({
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
           <TogglePill
-            checked={settings.includeAudioTrack && audioTrackAvailable}
-            disabled={!audioTrackAvailable}
+            checked={settings.includeAudioTrack}
             label="Include audio track"
             onChange={(value) =>
               onVideoSettingsChange({ includeAudioTrack: value })
             }
             icon={
-              settings.includeAudioTrack && audioTrackAvailable ? (
+              settings.includeAudioTrack ? (
                 <VolumeIcon size={16} title={undefined} aria-hidden="true" />
               ) : (
                 <VolumeOffIcon size={16} title={undefined} aria-hidden="true" />
@@ -1679,29 +1677,6 @@ function isAbortError(error: unknown) {
   return error instanceof DOMException
     ? error.name === "AbortError"
     : error instanceof Error && /cancelled|aborted/i.test(error.message);
-}
-
-function verifyNativeVideoSupport(
-  support: MorseVideoSupport,
-): MorseVideoSupport {
-  if (typeof MediaRecorder === "undefined") return support;
-  if (typeof MediaRecorder.isTypeSupported === "function") {
-    return support;
-  }
-  const reason =
-    "This browser cannot verify a supported MediaRecorder video format.";
-  return {
-    ...support,
-    supported: false,
-    mimeType: "",
-    reason,
-    formats: support.formats.map((format) => ({
-      ...format,
-      supported: false,
-      mimeType: "",
-      reason: `${format.label} not supported in this browser.`,
-    })),
-  };
 }
 
 function capitalize(value: string) {

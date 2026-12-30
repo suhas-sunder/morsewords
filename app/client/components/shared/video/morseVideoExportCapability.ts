@@ -1,9 +1,9 @@
-// Export capability and live-preview capability are separate. This module is
-// deliberately opt-in until the UI and legacy software worker are integrated.
+// Export capability and live-preview capability are separate. Recorder claims
+// are diagnostic only, pending the verified legacy encoder integration.
 import {
   getMorseVideoFrameSize,
 } from "./morseVideoRenderer";
-import type { MorseVideoFormat } from "./morseVideoSupport";
+import type { MorseVideoFormat, MorseVideoSupport } from "./morseVideoSupport";
 import type { MorseVideoResolution } from "./morseVideoTypes";
 
 export type MorseVideoExportCapability = {
@@ -46,7 +46,10 @@ export async function probeMorseVideoExportCapability({
   return Promise.all(formats.map(async format => {
     const result = unsupported(format);
     if (recorder) {
-      const mimeType = MIME[format].find(mime => MediaRecorder.isTypeSupported(mime)) || "";
+      const mimeType = MIME[format].find(mime => {
+        try { return MediaRecorder.isTypeSupported(mime); }
+        catch { return false; }
+      }) || "";
       result.recorder = {mimeType, silent: Boolean(mimeType), audio: Boolean(mimeType) && recorderAudio};
     }
     if (offline) {
@@ -59,4 +62,40 @@ export async function probeMorseVideoExportCapability({
     }
     return result;
   }));
+}
+
+// Do not advertise recorder-only support until actual legacy output has passed
+// independent timing and container checks. A missing audio encoder must never
+// silently change an audio-requested export into a silent one.
+export function resolveDeterministicMorseVideoSupport(
+  capabilities: MorseVideoExportCapability[],
+  includeAudioTrack: boolean,
+): MorseVideoSupport {
+  const audioTrackSupported = capabilities.some(c => c.deterministic.audio);
+  const formats: MorseVideoSupport["formats"] = (["webm", "mp4"] as const).map(format => {
+    const capability = capabilities.find(c => c.format === format);
+    const supported = Boolean(capability?.deterministic[includeAudioTrack ? "audio" : "silent"]);
+    const label = format === "mp4" ? "MP4" : "WebM";
+    return {
+      format, label, supported, extension: format,
+      mimeType: supported ? capability!.mimeType : "",
+      reason: supported
+        ? `${label} export is available.`
+        : `${label} export with ${includeAudioTrack ? "audio" : "no audio"} is unavailable at these settings.`,
+    };
+  });
+  const preferred = formats.find(f => f.format === "mp4" && f.supported)
+    ?? formats.find(f => f.supported);
+  return {
+    supported: Boolean(preferred),
+    mimeType: preferred?.mimeType ?? "",
+    extension: preferred?.extension ?? "webm",
+    reason: preferred?.reason ?? (includeAudioTrack && capabilities.some(c => c.deterministic.silent)
+      ? "Audio export is unavailable at these settings. Turn off Include audio track to export silently, or change settings."
+      : "No verified video export is available at these settings. Try a different resolution or browser."),
+    audioTrackSupported,
+    audioTrackReason: audioTrackSupported ? "Audio export is available."
+      : "Audio export is unavailable at these settings. Turn it off explicitly to request a silent export.",
+    formats,
+  };
 }

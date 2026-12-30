@@ -1,7 +1,6 @@
 import {
   buildMorseVideoTimelineFromMorse,
   getMorseVideoFrameSize,
-  recordMorseVideoCanvas,
   type MorseVideoAudioSettings,
   type ResolvedMorseVideoBackgroundStyle,
 } from "./morseVideoRenderer";
@@ -64,7 +63,10 @@ export async function createMorseVideoBlob({
     const offlineBlob = typeof VideoEncoder !== "undefined"
       ? await (await import("./morseVideoOffline")).createOfflineMorseVideo(options)
       : null;
-    const blob = offlineBlob ?? await recordMorseVideoCanvas(options);
+    if (!offlineBlob || offlineBlob.size === 0) {
+      throw new Error("The verified encoder could not produce video at these settings. No alternate recording was substituted.");
+    }
+    const blob = offlineBlob;
     const expectedContainer = `video/${support.extension}`;
     if (!blob.type.toLowerCase().startsWith(expectedContainer)) {
       throw new Error(
