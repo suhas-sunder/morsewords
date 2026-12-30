@@ -70,7 +70,7 @@ export function detectMorseVideoSupport(): MorseVideoSupport {
     reason: `${preferredSupport.label} video export is available in this browser.`,
     audioTrackSupported,
     audioTrackReason: audioTrackSupported
-      ? "Synchronized audio tracks are available."
+      ? "Audio tracks are available. Browsers without offline encoding record in real time; keep this tab active and retry if capture timing fails."
       : "Audio tracks are unavailable in this browser; video can still export silently.",
     formats,
   };

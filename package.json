@@ -146,6 +146,7 @@
     "fflate": "^0.8.3",
     "html-to-image": "1.11.13",
     "isbot": "^5.1.27",
+    "mediabunny": "1.66.8",
     "morgan": "^1.10.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",

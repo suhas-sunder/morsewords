@@ -1018,37 +1018,48 @@ export async function recordMorseVideoCanvas({
       throw new Error("Canvas rendering is unavailable in this browser.");
     }
 
-    const startDelayMs = audio ? 80 : 0;
-    renderMorseVideoFrame({
-      ctx,
-      elapsedMs: 0,
-      frame,
-      settings,
-      timeline,
-      resolvedBackgroundStyle,
-    });
-
-    recorder.start(1000);
+    // Start with an explicitly unlit frame. Recorder startup and audio resume
+    // are separate operations, so visualization and sound must use the same
+    // audio clock once a real track exists, rather than independent timeouts.
+    if (audio) await resumeVideoAudioContext(audio.context, signal);
+    const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+    const requestFrame = () => track?.requestFrame?.();
+    const idleTimeline = { ...timeline, events: [] };
+    const emitIdleFrame = () => {
+      renderMorseVideoFrame({
+        ctx, elapsedMs: 0, frame, settings, timeline: idleTimeline,
+        resolvedBackgroundStyle,
+      });
+      requestFrame();
+    };
+    emitIdleFrame();
+    // MediaRecorder.start() changes state synchronously, but the native
+    // encoder can start asynchronously. Await its actual start event and
+    // provide silent audio samples before the first timed mark.
+    await startMorseRecorder(activeRecorder, signal, emitIdleFrame);
+    const leadMs = 300;
+    const audioStartSeconds = audio ? audio.context.currentTime + leadMs / 1000 : 0;
+    const wallStart = performance.now() + leadMs;
     if (audio) {
-      await resumeVideoAudioContext(audio.context, signal);
       scheduleMorseVideoAudio({
         audioSettings,
         context: audio.context,
         destination: audio.destination,
-        startAtSeconds: audio.context.currentTime + startDelayMs / 1000,
+        startAtSeconds: audioStartSeconds,
         timeline,
       });
     }
+    const clock = audio
+      ? () => (audio!.context.currentTime - audioStartSeconds) * 1000
+      : () => performance.now() - wallStart;
     await renderRealtimeFrames({
-      ctx,
-      frame,
-      resolvedBackgroundStyle,
-      settings,
-      signal,
-      startDelayMs,
-      timeline,
-      onProgress,
+      ctx, frame, resolvedBackgroundStyle, settings, signal, clock,
+      requestFrame, timeline, onProgress,
     });
+    throwIfAborted(signal);
+    // A short idle drain allows both the last captured canvas frame and
+    // buffered WebAudio samples to reach the recorder before finalization.
+    await waitForMorseRecorderDrain(250, signal);
     throwIfAborted(signal);
     if (recorder.state !== "inactive") recorder.stop();
     const blob = await recording;
@@ -1108,94 +1119,136 @@ export function renderMorseVideoFrame({
 }
 
 function renderRealtimeFrames({
-  ctx,
-  frame,
-  resolvedBackgroundStyle,
-  settings,
-  signal,
-  startDelayMs,
-  timeline,
-  onProgress,
+  ctx, frame, resolvedBackgroundStyle, settings, signal, clock,
+  requestFrame, timeline, onProgress,
 }: {
   ctx: CanvasRenderingContext2D;
   frame: MorseVideoFrameSize;
   resolvedBackgroundStyle: ResolvedMorseVideoBackgroundStyle;
   settings: MorseVideoSettings;
   signal: AbortSignal;
-  startDelayMs: number;
+  clock: () => number;
+  requestFrame: () => void;
   timeline: MorseVideoTimeline;
   onProgress?: (elapsedMs: number, durationMs: number) => void;
 }) {
   const durationMs = timeline.durationMs;
-  const startAt = performance.now() + startDelayMs;
-  let lastProgressMs = -1_000;
+  const idleTimeline = { ...timeline, events: [] };
+  let lastProgressMs = -1000;
+  let lastClock = -Infinity;
+  let lastClockWall = performance.now();
+  let eventIndex = 0;
+  let sampledEvent = false;
 
   return new Promise<void>((resolve, reject) => {
-    let animationFrameId: number | null = null;
-    let fallbackTimerId: number | null = null;
+    let timer: number | null = null;
     let settled = false;
-
-    const clearScheduledFrame = () => {
-      if (animationFrameId !== null) {
-        window.cancelAnimationFrame(animationFrameId);
-        animationFrameId = null;
-      }
-      if (fallbackTimerId !== null) {
-        window.clearTimeout(fallbackTimerId);
-        fallbackTimerId = null;
-      }
-    };
-
     const finish = (error?: unknown) => {
       if (settled) return;
       settled = true;
-      clearScheduledFrame();
-      if (error !== undefined) reject(error);
-      else resolve();
+      if (timer !== null) window.clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (error !== undefined) reject(error); else resolve();
     };
-
-    const scheduleFrame = () => {
-      let invoked = false;
-      const invoke = () => {
-        if (invoked || settled) return;
-        invoked = true;
-        clearScheduledFrame();
-        step();
-      };
-      animationFrameId = window.requestAnimationFrame(invoke);
-      // Browsers pause requestAnimationFrame in hidden/background tabs. A
-      // timer keeps the real-time recorder moving without synthesizing fake
-      // elapsed time; background timer throttling may make export slower, but
-      // it will not leave the job permanently stuck.
-      fallbackTimerId = window.setTimeout(invoke, Math.ceil(1000 / FRAME_RATE));
-    };
+    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
+    signal.addEventListener("abort", abort, { once: true });
 
     const step = () => {
       try {
         throwIfAborted(signal);
-        const elapsedMs = Math.max(0, performance.now() - startAt);
-        renderMorseVideoFrame({
-          ctx,
-          elapsedMs: Math.min(durationMs, elapsedMs),
-          frame,
-          settings,
-          timeline,
-          resolvedBackgroundStyle,
-        });
-        if (elapsedMs - lastProgressMs >= 500 || elapsedMs >= durationMs) {
-          lastProgressMs = elapsedMs;
-          onProgress?.(Math.min(durationMs, elapsedMs), durationMs);
+        const elapsed = clock();
+        if (!Number.isFinite(elapsed)) throw new Error("Video timing clock is unavailable.");
+        const wall = performance.now();
+        if (elapsed > lastClock + 0.01) {
+          lastClock = elapsed;
+          lastClockWall = wall;
+        } else if (wall - lastClockWall > 5000) {
+          throw new Error("Video timing stopped. Keep this tab active and retry.");
         }
-        if (elapsedMs >= durationMs) {
-          finish();
+        if (elapsed < 0) {
+          renderMorseVideoFrame({ ctx, elapsedMs: 0, frame, settings, timeline: idleTimeline, resolvedBackgroundStyle });
+          requestFrame();
+          timer = window.setTimeout(step, Math.max(1, Math.min(12, -elapsed)));
           return;
         }
-        scheduleFrame();
-      } catch (error) {
-        finish(error);
-      }
+        while (eventIndex < timeline.events.length && elapsed >= timeline.events[eventIndex].endMs) {
+          const event = timeline.events[eventIndex];
+          if (!sampledEvent && event.endMs > event.startMs) {
+            throw new Error("The browser missed a Morse signal interval during capture. Retry with this tab active or lower the export resolution.");
+          }
+          eventIndex++;
+          sampledEvent = false;
+        }
+        const event = timeline.events[eventIndex];
+        if (event && elapsed >= event.startMs && elapsed < event.endMs) sampledEvent = true;
+        renderMorseVideoFrame({ ctx, elapsedMs: Math.min(durationMs, elapsed), frame, settings, timeline, resolvedBackgroundStyle });
+        requestFrame();
+        if (elapsed - lastProgressMs >= 500 || elapsed >= durationMs) {
+          lastProgressMs = elapsed;
+          onProgress?.(Math.min(durationMs, elapsed), durationMs);
+        }
+        if (elapsed >= durationMs) { finish(); return; }
+        const boundary = event ? (elapsed < event.startMs ? event.startMs : event.endMs) : durationMs;
+        timer = window.setTimeout(step, Math.max(1, Math.min(12, boundary - elapsed)));
+      } catch (error) { finish(error); }
     };
-    scheduleFrame();
+    step();
+  });
+}
+
+function startMorseRecorder(
+  recorder: MediaRecorder,
+  signal: AbortSignal,
+  emitIdleFrame: () => void,
+) {
+  return new Promise<void>((resolve, reject) => {
+    let timer: number | undefined;
+    let frames: number | undefined;
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (frames !== undefined) window.clearInterval(frames);
+      signal.removeEventListener("abort", abort);
+      recorder.onstart = null;
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
+    signal.addEventListener("abort", abort, { once: true });
+    recorder.onstart = () => finish();
+    timer = window.setTimeout(() => finish(new Error("The browser did not start the video encoder. Retry with this tab active.")), 5000);
+    try {
+      throwIfAborted(signal);
+      recorder.start(1000);
+      // Some encoders fire start only after receiving their first canvas
+      // frame. Keep feeding the unlit scene while waiting, not timed marks.
+      // In particular, a pre-start frame cannot bootstrap every A/V muxer.
+      if (!settled) {
+        const feed = () => {
+          try { emitIdleFrame(); }
+          catch (error) { finish(error instanceof Error ? error : new Error(String(error))); }
+        };
+        frames = window.setInterval(feed, 30);
+        feed();
+      }
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
+
+function waitForMorseRecorderDrain(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (error) reject(error); else resolve();
+    };
+    const abort = () => finish(new DOMException("Video download cancelled.", "AbortError"));
+    const timer = window.setTimeout(() => finish(), ms);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
   });
 }
 
@@ -1230,7 +1283,8 @@ function captureCanvasStream(canvas: HTMLCanvasElement) {
   if (typeof capture !== "function") {
     throw new Error("Canvas video capture is unavailable in this browser.");
   }
-  return capture.call(canvas, FRAME_RATE);
+  // Capture at a higher rate for legacy recorder timing; offline export remains 24 fps plus exact event boundaries.
+  return capture.call(canvas, 60);
 }
 
 function createMorseVideoAudioTrack({
@@ -1253,6 +1307,14 @@ function createMorseVideoAudioTrack({
   });
   try {
     const destination = context.createMediaStreamDestination();
+    // Ensure the recording stream emits real silent samples from startup,
+    // rather than materializing its audio track at the first Morse tone.
+    const silence = context.createOscillator();
+    const mute = context.createGain();
+    mute.gain.value = 0;
+    silence.connect(mute);
+    mute.connect(destination);
+    silence.start();
     return {
       context,
       destination,
@@ -1264,7 +1326,7 @@ function createMorseVideoAudioTrack({
   }
 }
 
-function scheduleMorseVideoAudio({
+export function scheduleMorseVideoAudio({
   audioSettings,
   context,
   destination,
@@ -1272,8 +1334,8 @@ function scheduleMorseVideoAudio({
   timeline,
 }: {
   audioSettings: MorseVideoAudioSettings;
-  context: AudioContext;
-  destination: MediaStreamAudioDestinationNode;
+  context: BaseAudioContext;
+  destination: AudioNode;
   startAtSeconds: number;
   timeline: MorseVideoTimeline;
 }) {
@@ -2821,7 +2883,7 @@ function withAlpha(hex: string, alpha: number) {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
-function throwIfAborted(signal: AbortSignal) {
+export function throwIfAborted(signal: AbortSignal) {
   if (signal.aborted) {
     throw new DOMException("Video download cancelled.", "AbortError");
   }

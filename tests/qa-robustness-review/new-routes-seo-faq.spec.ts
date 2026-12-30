@@ -201,6 +201,8 @@ test.describe("new book and video route SEO FAQ schema", () => {
   }, testInfo: TestInfo) => {
     const consoleEntries = collectConsoleErrors(page);
     await page.addInitScript(() => {
+      // Force the legacy path for this mocked recorder.
+      Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
       class FakeMediaRecorder {
         static isTypeSupported(type: string) {
           return type.startsWith("video/webm");
@@ -208,6 +210,7 @@ test.describe("new book and video route SEO FAQ schema", () => {
 
         state = "inactive";
         ondataavailable: ((event: BlobEvent) => void) | null = null;
+        onstart: (() => void) | null = null;
         onstop: (() => void) | null = null;
         readonly mimeType: string;
 
@@ -217,6 +220,7 @@ test.describe("new book and video route SEO FAQ schema", () => {
 
         start() {
           this.state = "recording";
+          window.setTimeout(() => this.onstart?.(), 0);
         }
 
         stop() {

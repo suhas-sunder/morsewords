@@ -33,9 +33,11 @@ async function openVideoGenerator(page: Page) {
 
 async function installFastVideoRecorder(
   page: Page,
-  options: { mismatchedMp4?: boolean; mp4?: boolean } = {},
+  options: { mismatchedMp4?: boolean; mp4?: boolean; startAfterFrame?: boolean } = {},
 ) {
-  await page.addInitScript(({ mismatchedMp4, supportsMp4 }) => {
+  await page.addInitScript(({ mismatchedMp4, supportsMp4, startAfterFrame }) => {
+    // This harness intentionally exercises the legacy recorder.
+    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
     Object.defineProperty(window, "__morseVideoRecorderMimeTypes", {
       configurable: true,
       value: [] as string[],
@@ -57,12 +59,19 @@ async function installFastVideoRecorder(
       writable: true,
     });
 
+    let pendingStart: (() => void) | undefined;
     class FakeMediaStreamTrack {
       readonly kind: "audio" | "video";
       private stopped = false;
 
       constructor(kind: "audio" | "video") {
         this.kind = kind;
+      }
+
+      requestFrame() {
+        const start = pendingStart;
+        pendingStart = undefined;
+        start?.();
       }
 
       stop() {
@@ -114,6 +123,7 @@ async function installFastVideoRecorder(
 
       state = "inactive";
       ondataavailable: ((event: BlobEvent) => void) | null = null;
+      onstart: (() => void) | null = null;
       onerror: (() => void) | null = null;
       onstop: (() => void) | null = null;
       readonly mimeType: string;
@@ -132,6 +142,9 @@ async function installFastVideoRecorder(
 
       start() {
         this.state = "recording";
+        const announceStart = () => window.setTimeout(() => this.onstart?.(), 0);
+        if (startAfterFrame) pendingStart = announceStart;
+        else announceStart();
       }
 
       stop() {
@@ -184,6 +197,7 @@ async function installFastVideoRecorder(
   }, {
     mismatchedMp4: Boolean(options.mismatchedMp4),
     supportsMp4: Boolean(options.mp4),
+    startAfterFrame: Boolean(options.startAfterFrame),
   });
 }
 
@@ -1179,6 +1193,20 @@ test.describe("Morse code video generator", () => {
     await expect(
       page.getByText("1 WebM file generated; download request sent."),
     ).toHaveCount(0);
+  });
+
+  test("feeds an idle frame after start when the encoder requires input to become ready", async ({
+    page,
+  }, testInfo) => {
+    await installFastVideoRecorder(page, { startAfterFrame: true });
+    await openVideoGenerator(page);
+    const audioTrack = page.getByRole("button", { name: "Include audio track" });
+    if (await audioTrack.isEnabled()) await audioTrack.click();
+    await page.getByLabel("Message to turn into a Morse code video").fill("E");
+    await page.getByLabel("File name").fill("start-after-frame");
+    const video = await downloadVideoFile(page, testInfo);
+    expect(video.filename).toBe("start-after-frame.webm");
+    expect(video.bytes.toString("utf8")).toContain("WEBM-MORSE-VIDEO");
   });
 
   test("native MediaRecorder keeps real video MIME types aligned with filenames", async ({

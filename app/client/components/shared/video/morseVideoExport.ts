@@ -49,7 +49,7 @@ export async function createMorseVideoBlob({
   const timeline = buildMorseVideoTimelineFromMorse(morse, audioSettings, text);
   try {
     await waitForMorseVideoFonts();
-    const blob = await recordMorseVideoCanvas({
+    const options = {
       audioSettings,
       canvas,
       mimeType: support.mimeType,
@@ -58,7 +58,13 @@ export async function createMorseVideoBlob({
       signal,
       timeline,
       onProgress,
-    });
+    };
+    // Codec selection happens before encoding. A failed actual encode is
+    // reported rather than silently substituting a different recording.
+    const offlineBlob = typeof VideoEncoder !== "undefined"
+      ? await (await import("./morseVideoOffline")).createOfflineMorseVideo(options)
+      : null;
+    const blob = offlineBlob ?? await recordMorseVideoCanvas(options);
     const expectedContainer = `video/${support.extension}`;
     if (!blob.type.toLowerCase().startsWith(expectedContainer)) {
       throw new Error(

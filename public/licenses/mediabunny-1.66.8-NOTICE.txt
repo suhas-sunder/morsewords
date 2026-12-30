@@ -1,0 +1,1 @@
+Mediabunny 1.66.8, MPL-2.0; exact unmodified published npm source package and license available in this directory. Upstream: https://github.com/Vanilagy/mediabunny; https://www.npmjs.com/package/mediabunny/v/1.66.8.

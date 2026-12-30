@@ -1069,6 +1069,8 @@ async function chooseBookOutputType(page: Page, outputType: "audio" | "video") {
 
 async function installFastBookVideoRecorder(page: Page) {
   await page.addInitScript(() => {
+    // Force the legacy path for this mocked recorder.
+    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
     class FakeMediaRecorder {
       static isTypeSupported(type: string) {
         return type.startsWith("video/mp4") || type.startsWith("video/webm");
@@ -1076,6 +1078,7 @@ async function installFastBookVideoRecorder(page: Page) {
 
       state = "inactive";
       ondataavailable: ((event: BlobEvent) => void) | null = null;
+      onstart: (() => void) | null = null;
       onstop: (() => void) | null = null;
       readonly mimeType: string;
 
@@ -1085,6 +1088,7 @@ async function installFastBookVideoRecorder(page: Page) {
 
       start() {
         this.state = "recording";
+        window.setTimeout(() => this.onstart?.(), 0);
       }
 
       stop() {
