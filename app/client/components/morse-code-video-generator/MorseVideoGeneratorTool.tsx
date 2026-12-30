@@ -127,7 +127,9 @@ const DEFAULT_VIDEO_SETTINGS: MorseVideoSettings =
 const FULL_FRAME_FLASH_WARNING =
   "Full-frame flash mode can create rapid full-frame flashing in the finished video and may be uncomfortable or unsafe for some viewers. Use Lightbulb or Dot for a smaller flash area.";
 
-export default function MorseVideoGeneratorTool() {
+// Only an isolated development harness may opt in until the independently
+// replaceable upstream assets and corresponding-source delivery are approved.
+export default function MorseVideoGeneratorTool({softwareDiagnostic=false}: {softwareDiagnostic?:boolean} = {}) {
   const inputId = React.useId();
   const fileNameId = React.useId();
   const tonePresetId = React.useId();
@@ -163,7 +165,7 @@ export default function MorseVideoGeneratorTool() {
     key: string;
     capabilities: MorseVideoExportCapability[];
   } | null>(null);
-  const capabilityKey = `${videoSettings.resolution}:${sampleRate}`;
+  const capabilityKey = `${videoSettings.resolution}:${sampleRate}:${softwareDiagnostic}`;
   const videoSupport = React.useMemo(() =>
     capabilityResult?.key === capabilityKey
       ? resolveDeterministicMorseVideoSupport(capabilityResult.capabilities, videoSettings.includeAudioTrack)
@@ -216,14 +218,15 @@ export default function MorseVideoGeneratorTool() {
   React.useEffect(() => {
     if (!preferencesLoaded) return;
     let active = true;
+    const controller=new AbortController();
     setCapabilityResult(null);
-    void probeMorseVideoExportCapability({ resolution: videoSettings.resolution, sampleRate })
+    void probeMorseVideoExportCapability({ resolution: videoSettings.resolution, sampleRate, softwareDiagnostic, signal:controller.signal })
       .catch(() => [])
       .then(capabilities => {
         if (active) setCapabilityResult({ key: capabilityKey, capabilities });
       });
-    return () => { active = false; };
-  }, [preferencesLoaded, capabilityKey, videoSettings.resolution, sampleRate]);
+    return () => { active = false; controller.abort(); };
+  }, [preferencesLoaded, capabilityKey, videoSettings.resolution, sampleRate, softwareDiagnostic]);
 
   React.useEffect(() => {
     if (!videoSupport?.supported || preferredFormatInitialized.current) return;
@@ -357,8 +360,15 @@ export default function MorseVideoGeneratorTool() {
     selectedVideoFormat,
   );
   const videoExportProfile = React.useMemo(
-    () => getMorseVideoExportProfile(effectiveVideoSettings.resolution),
-    [effectiveVideoSettings.resolution],
+    () => {
+      const profile=getMorseVideoExportProfile(effectiveVideoSettings.resolution);
+      return selectedFormatSupport.encoder==="software" ? {
+        ...profile,
+        videoBitsPerSecond:3_628_000,
+        threshold:{targetDurationMs:25_000,maxDurationMs:30_000,maxEstimatedBytes:24*1024*1024},
+      } : profile;
+    },
+    [effectiveVideoSettings.resolution,selectedFormatSupport.encoder],
   );
   const videoExportPlan = React.useMemo(
     () =>
@@ -396,7 +406,11 @@ export default function MorseVideoGeneratorTool() {
   });
   const downloadDisabledReason =
     baseDownloadDisabledReason ||
-    (!selectedFormatSupport.supported ? selectedFormatSupport.reason : "");
+    (!selectedFormatSupport.supported ? selectedFormatSupport.reason : "") ||
+    (selectedFormatSupport.encoder==="software" && videoExportPlan.parts.some(part=>
+      part.durationMs > videoExportProfile.threshold.maxDurationMs ||
+      part.estimatedBytes > videoExportProfile.threshold.maxEstimatedBytes)
+      ? "A single Morse token exceeds the software WebM part limit. Shorten the input or increase the speed." : "");
   const canDownload =
     !downloadDisabledReason && downloadStatus?.kind !== "working" && canRender;
   const progressPercent =
@@ -420,6 +434,8 @@ export default function MorseVideoGeneratorTool() {
     englishOverlayAvailable,
     source: sourceMode === "text" ? text : morse,
     sourceMode,
+    selectedVideoFormat,
+    exportEncoder:selectedFormatSupport.encoder,
     videoSettings: renderVideoSettings,
   });
 
@@ -1095,6 +1111,7 @@ export default function MorseVideoGeneratorTool() {
             </p>
           ) : (
             <p className="text-sm leading-relaxed text-slate-600">
+              {selectedFormatSupport.encoder==="software" ? "Software WebM splits long videos into ordered parts of at most 30 seconds. " : ""}
               {selectedFormatSupport.label} export starts only when you click
               download. Export quality:{" "}
               <span className="font-semibold text-sky-950">
