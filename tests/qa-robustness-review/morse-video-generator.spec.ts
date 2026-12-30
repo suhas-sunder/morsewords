@@ -22,13 +22,52 @@ const ALIAS_PATH = ROUTES.textToMorseVideoAlias;
 const CANONICAL_URL = absoluteUrl(CANONICAL_PATH);
 const RAW_SECRET_TEXT = "Private Video Draft Source";
 
-async function openVideoGenerator(page: Page) {
+async function openVideoGenerator(page: Page, format: "webm" | "mp4" | "default" = "webm") {
   await blockExternalNetwork(page);
   await page.goto(CANONICAL_PATH, { waitUntil: "domcontentloaded" });
   await waitForRouteReady(page);
   await expect(
     page.locator("[data-mw-video-generator-ready='true']"),
   ).toBeVisible();
+  if (format !== "default") {
+    const option = page.getByLabel("Video format").locator(`option[value="${format}"]`);
+    if (!(await option.evaluate(el => (el as HTMLOptionElement).disabled))) await page.getByLabel("Video format").selectOption(format);
+  }
+}
+
+// Real deterministic browser encoder with recorder/canvas capture explicitly absent.
+// Track actual native configuration and Blob payloads; do not substitute fake media.
+async function installNativeVideoProbe(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined });
+    Object.defineProperty(HTMLCanvasElement.prototype, "captureStream", { configurable: true, value: undefined });
+    const configurations: VideoEncoderConfig[] = [];
+    Object.defineProperty(window, "__morseNativeVideoConfigurations", { configurable: true, value: configurations });
+    if (typeof VideoEncoder !== "undefined") {
+      const configure = VideoEncoder.prototype.configure;
+      VideoEncoder.prototype.configure = function(config) {
+        configurations.push({ ...config });
+        return configure.call(this, config);
+      };
+    }
+    const original = URL.createObjectURL.bind(URL);
+    const captures: Blob[] = [];
+    URL.createObjectURL = (object: Blob | MediaSource) => {
+      if (object instanceof Blob && object.type.startsWith("video/")) captures.push(object);
+      return original(object);
+    };
+    Object.defineProperty(window, "__morseNativeVideoBlobs", { configurable: true, value: captures });
+  });
+}
+
+async function readNativeVideoConfigurations(page: Page) {
+  return page.evaluate(() => (window as typeof window & { __morseNativeVideoConfigurations?: VideoEncoderConfig[] }).__morseNativeVideoConfigurations ?? []);
+}
+
+function expectContainer(bytes: Buffer, format: "webm" | "mp4") {
+  expect(bytes.length).toBeGreaterThan(100);
+  if (format === "webm") expect(bytes.subarray(0,4).toString("hex")).toBe("1a45dfa3");
+  else expect(bytes.subarray(4,8).toString("ascii")).toBe("ftyp");
 }
 
 async function installFastVideoRecorder(
@@ -203,6 +242,8 @@ async function installFastVideoRecorder(
 
 async function installUnsupportedVideoRecorder(page: Page) {
   await page.addInitScript(() => {
+    Object.defineProperty(window, "VideoEncoder", { configurable: true, value: undefined });
+    Object.defineProperty(window, "AudioEncoder", { configurable: true, value: undefined });
     Object.defineProperty(window, "MediaRecorder", {
       configurable: true,
       value: undefined,
@@ -603,7 +644,7 @@ test.describe("Morse code video generator", () => {
   test("renders canonical metadata and core short-form video controls", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
 
     await expect(page).toHaveTitle(
@@ -649,12 +690,9 @@ test.describe("Morse code video generator", () => {
       );
     expect(formatOptions).toEqual([
       expect.objectContaining({ disabled: false, label: "WebM", value: "webm" }),
-      expect.objectContaining({
-        disabled: true,
-        label: "MP4 not supported in this browser.",
-        value: "mp4",
-      }),
+      expect.objectContaining({ value: "mp4" }),
     ]);
+    expect(formatOptions[1].label).toMatch(formatOptions[1].disabled ? /MP4 export.*unavailable/ : /^MP4$/);
     expect(formatOptions.map((option) => option.value)).not.toContain("wmv");
     await expect(page.getByRole("button", { name: "Download WebM" })).toBeEnabled();
     await expect(page.getByText("WebM export starts only when")).toBeVisible();
@@ -676,7 +714,7 @@ test.describe("Morse code video generator", () => {
   test("exports every selected native canvas resolution at its real dimensions", async ({
     page,
   }, testInfo) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     await page
       .getByLabel("Message to turn into a Morse code video")
@@ -708,11 +746,25 @@ test.describe("Morse code video generator", () => {
       if (label.startsWith("4K")) {
         await expect(page.getByTestId("morse-video-4k-warning")).toBeVisible();
       }
-      await downloadVideoFile(page, testInfo);
-      expect((await readCapturedVideoSizes(page)).at(-1)).toEqual(size);
-      expect(
-        ((await readRecordedVideoOptions(page)).at(-1)?.videoBitsPerSecond ?? 0),
-      ).toBeGreaterThanOrEqual(minimumBitrate);
+      await expect(page.locator("[data-mw-video-generator-ready='true']")).toBeVisible();
+      const option = page.getByLabel("Video format").locator('option[value="webm"]');
+      if (await option.evaluate(el => (el as HTMLOptionElement).disabled)) {
+        // Higher-resolution capability is browser-specific; required core 720p/1080p
+        // must not silently disappear in this reference Chromium suite.
+        expect(["1440p (2560 x 1440)", "4K (3840 x 2160)"]).toContain(label);
+        await expect(option).toHaveText(/WebM export.*unavailable/);
+        await expect(page.getByRole("button", { name: "Download WebM" })).toBeDisabled();
+        testInfo.annotations.push({ type: "real-browser limitation", description: label + " WebM unavailable" });
+        continue;
+      }
+      await page.getByLabel("File name").fill("video-quality-"+size.width+"x"+size.height);
+      const file = await downloadVideoFile(page, testInfo);
+      expect(file.filename).toBe("video-quality-"+size.width+"x"+size.height+".webm");
+      expectContainer(file.bytes, "webm");
+      expect(await decodeMostRecentNativeVideoFrame(page)).toMatchObject(size);
+      const configured = (await readNativeVideoConfigurations(page)).at(-1);
+      expect(configured).toMatchObject(size);
+      expect(configured?.bitrate ?? 0).toBeGreaterThanOrEqual(minimumBitrate);
     }
   });
 
@@ -739,7 +791,7 @@ test.describe("Morse code video generator", () => {
   test("text and Morse modes report issues, disable blank export, and avoid raw storage", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     await page
       .getByLabel("Message to turn into a Morse code video")
@@ -763,7 +815,7 @@ test.describe("Morse code video generator", () => {
   test("video preferences persist without saving raw source input", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     await page
       .getByLabel("Message to turn into a Morse code video")
@@ -806,7 +858,7 @@ test.describe("Morse code video generator", () => {
   test("visual styles, warning, audio controls, and preview stay scoped", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
 
     await expect(page.getByTestId("morse-video-preview-lightbulb")).toBeVisible();
@@ -846,7 +898,7 @@ test.describe("Morse code video generator", () => {
   test("preview syncs visual signal, readable text, and timeline markers", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await installPreviewAudioProbe(page);
     await openVideoGenerator(page);
     await page
@@ -945,7 +997,7 @@ test.describe("Morse code video generator", () => {
       testInfo.project.name !== "desktop-chromium",
       "This is the protected 1056 × 594 desktop DOM reference geometry.",
     );
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     await page
       .getByLabel("Message to turn into a Morse code video")
@@ -1045,7 +1097,7 @@ test.describe("Morse code video generator", () => {
   test("keeps Morse and English overlays independent without fabricating decoded text", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
 
     const morseOverlay = page.getByRole("button", {
@@ -1128,14 +1180,14 @@ test.describe("Morse code video generator", () => {
 
     await expect(page.getByRole("button", { name: "Download WebM" })).toBeDisabled();
     await expect(
-      page.getByText("This browser does not support MediaRecorder video export."),
+      page.locator("#video-download-disabled-reason"),
     ).toBeVisible();
   });
 
   test("waits for required export fonts and fails cleanly before recording", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await page.addInitScript(() => {
       Object.defineProperty(document, "fonts", {
         configurable: true,
@@ -1148,27 +1200,28 @@ test.describe("Morse code video generator", () => {
     });
     await openVideoGenerator(page);
 
+    const before=await readNativeVideoConfigurations(page);
     await page.getByRole("button", { name: "Download WebM" }).click();
     await expect(page.getByRole("alert")).toContainText(
       /could not prepare its required fonts/i,
     );
-    expect(await readRecordedVideoMimeTypes(page)).toEqual([]);
+    expect(await readNativeVideoConfigurations(page)).toEqual(before);
   });
 
   test("downloads a direct WebM and cancels stale work", async ({
     page,
   }, testInfo) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     const audioTrack = page.getByRole("button", { name: "Include audio track" });
     if (await audioTrack.isEnabled()) await audioTrack.click();
     await expect(audioTrack).toHaveAttribute("aria-pressed", "false");
     await page.getByLabel("Message to turn into a Morse code video").fill("SOS");
     await page.getByLabel("File name").fill("short-sos-video");
-
+    let downloads=0; page.on("download",()=>downloads++);
     const video = await downloadVideoFile(page, testInfo);
     expect(video.filename).toBe("short-sos-video.webm");
-    expect(video.bytes.toString("utf8")).toContain("WEBM-MORSE-VIDEO");
+    expectContainer(video.bytes, "webm");
     await expect(
       page.getByText("1 WebM file generated; download request sent."),
     ).toBeVisible();
@@ -1193,46 +1246,33 @@ test.describe("Morse code video generator", () => {
     await expect(
       page.getByText("1 WebM file generated; download request sent."),
     ).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(downloads).toBe(1);
   });
 
-  test("feeds an idle frame after start when the encoder requires input to become ready", async ({
-    page,
-  }, testInfo) => {
-    await installFastVideoRecorder(page, { startAfterFrame: true });
+  test("short deterministic export starts and produces a real decodable first frame without recorder capture", async ({ page }, testInfo) => {
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
     const audioTrack = page.getByRole("button", { name: "Include audio track" });
-    if (await audioTrack.isEnabled()) await audioTrack.click();
+    if (await audioTrack.getAttribute("aria-pressed") === "true") await audioTrack.click();
     await page.getByLabel("Message to turn into a Morse code video").fill("E");
-    await page.getByLabel("File name").fill("start-after-frame");
-    const video = await downloadVideoFile(page, testInfo);
-    expect(video.filename).toBe("start-after-frame.webm");
-    expect(video.bytes.toString("utf8")).toContain("WEBM-MORSE-VIDEO");
+    await page.getByLabel("File name").fill("single-mark-first-frame");
+    const file = await downloadVideoFile(page, testInfo);
+    expect(file.filename).toBe("single-mark-first-frame.webm");
+    expectContainer(file.bytes, "webm");
+    expect(await decodeMostRecentNativeVideoFrame(page)).toMatchObject({width:1920,height:1080});
   });
 
-  test("native MediaRecorder keeps real video MIME types aligned with filenames", async ({
+  test("native deterministic encoder keeps real video MIME types aligned with filenames", async ({
     page,
   }, testInfo) => {
-    await page.addInitScript(() => {
-      const originalCreateObjectUrl = URL.createObjectURL.bind(URL);
-      const captures: Blob[] = [];
-      URL.createObjectURL = (object: Blob | MediaSource) => {
-        if (object instanceof Blob) {
-          captures.push(object);
-        }
-        return originalCreateObjectUrl(object);
-      };
-      Object.defineProperty(window, "__morseNativeVideoBlobs", {
-        configurable: true,
-        value: captures,
-      });
-    });
+    await installNativeVideoProbe(page);
     await openVideoGenerator(page);
-    const nativeRecording = await page.evaluate(() => typeof MediaRecorder !== "undefined");
-    if (!nativeRecording) {
+    const option = page.getByLabel("Video format").locator('option[value="webm"]');
+    if (await option.evaluate(el => (el as HTMLOptionElement).disabled)) {
       await expect(page.getByRole("button", { name: "Download WebM" })).toBeDisabled();
-      await expect(page.getByLabel("Video format").locator('option[value="mp4"]')).toHaveAttribute("disabled", "");
-      await expect(page.getByText("This browser does not support MediaRecorder video export.")).toBeVisible();
-      test.skip(true, "This browser build has no native MediaRecorder; unsupported UI verified, native recording cannot be certified.");
+      await expect(option).toHaveText(/WebM export.*unavailable/);
+      test.skip(true, "This browser cannot provide verified native WebM export; unsupported UI verified, native recording cannot be certified.");
     }
     await page.getByLabel("Video format").selectOption("webm");
     await page.getByLabel("Message to turn into a Morse code video").fill("E");
@@ -1240,7 +1280,7 @@ test.describe("Morse code video generator", () => {
 
     const webm = await downloadVideoFile(page, testInfo);
     expect(webm.filename).toBe("native-morse-video.webm");
-    expect(webm.bytes.length).toBeGreaterThan(0);
+    expectContainer(webm.bytes, "webm");
     const webmCapture = await page.evaluate(
       () => {
         const blob = (
@@ -1271,14 +1311,14 @@ test.describe("Morse code video generator", () => {
     const mp4Option = page
       .getByLabel("Video format")
       .locator('option[value="mp4"]');
-    if (!(await mp4Option.isDisabled())) {
+    if (!(await mp4Option.evaluate(el => (el as HTMLOptionElement).disabled))) {
       await page.getByLabel("Video format").selectOption("mp4");
       const mp4Button = page.getByRole("button", { name: "Download MP4" });
       await expect(mp4Button).toBeEnabled();
       await page.getByLabel("File name").fill("native-morse-video-mp4");
       const mp4 = await downloadVideoFile(page, testInfo, "Download MP4");
       expect(mp4.filename).toBe("native-morse-video-mp4.mp4");
-      expect(mp4.bytes.length).toBeGreaterThan(0);
+      expectContainer(mp4.bytes, "mp4");
       const mp4Capture = await page.evaluate(
         () => {
           const blob = (
@@ -1304,68 +1344,67 @@ test.describe("Morse code video generator", () => {
       }
     } else {
       await expect(
-        page.getByText("MP4 not supported in this browser."),
-      ).toBeVisible();
+        page.getByLabel("Video format").locator('option[value="mp4"]'),
+      ).toHaveText(/MP4 export.*unavailable/);
     }
   });
 
-  test("enables MP4 only when MediaRecorder reports real MP4 support", async ({
-    page,
-  }, testInfo) => {
-    await installFastVideoRecorder(page, { mp4: true });
-    await openVideoGenerator(page);
-    await page.getByLabel("Message to turn into a Morse code video").fill("SOS");
-    await page.getByLabel("File name").fill("short-sos-mp4");
-
-    await expect(page.getByLabel("Video format")).toHaveValue("mp4");
-    await expect(page.getByRole("button", { name: "Download MP4" })).toBeEnabled();
-    await expect(page.getByText("MP4 export starts only when")).toBeVisible();
-
-    const video = await downloadVideoFile(page, testInfo, /Download MP4/);
-    expect(video.filename).toBe("short-sos-mp4.mp4");
-    expect(video.bytes.toString("utf8")).toContain("MP4-MORSE-VIDEO");
-    expect(await readRecordedVideoMimeTypes(page)).toContainEqual(
-      expect.stringMatching(/^video\/mp4/),
-    );
-    expect(video.filename).not.toMatch(/\.webm$/i);
-    await expect(
-      page.getByText("1 MP4 file generated; download request sent."),
-    ).toBeVisible();
+  test("rejects recorder-only claims for both formats when deterministic support is absent", async ({page}) => {
+    await installFastVideoRecorder(page, {mp4:true});
+    await openVideoGenerator(page, "default");
+    await expect(page.getByLabel("Video format").locator('option[value="webm"]')).toHaveAttribute("disabled","");
+    await expect(page.getByLabel("Video format").locator('option[value="mp4"]')).toHaveAttribute("disabled","");
+    await expect(page.getByRole("button", { name: /Download (WebM|MP4)/ })).toBeDisabled();
+    expect(await readRecordedVideoMimeTypes(page)).toEqual([]);
   });
 
-  test("rejects WebM recorder output instead of saving it with an MP4 name", async ({
-    page,
-  }) => {
-    await installFastVideoRecorder(page, { mp4: true, mismatchedMp4: true });
-    await openVideoGenerator(page);
+  test("rejects a mismatched real encoded container type and retries the same part", async ({page}, testInfo) => {
+    await installNativeVideoProbe(page);
+    await page.addInitScript(() => {
+      const NativeBlob=window.Blob;
+      let mismatch=true;
+      let injected=0;
+      Object.defineProperty(window,"__allowCorrectVideoType",{value:()=>{mismatch=false;}});
+      Object.defineProperty(window,"__morseMismatchCount",{get:()=>injected});
+      window.Blob=new Proxy(NativeBlob,{construct(target,args) {
+        if(mismatch && args[1]?.type === "video/mp4") {
+          injected++;
+          return Reflect.construct(target,[args[0],{...args[1],type:"video/webm"}]);
+        }
+        return Reflect.construct(target,args);
+      }}) as typeof Blob;
+    });
+    await openVideoGenerator(page,"mp4");
+    const option=page.getByLabel("Video format").locator('option[value="mp4"]');
+    if(await option.evaluate(el => (el as HTMLOptionElement).disabled)) {
+      await expect(option).toHaveText(/MP4 export.*unavailable/);
+      test.skip(true,"Native MP4 unsupported in this browser; container-mismatch injection cannot certify MP4.");
+    }
     await page.getByLabel("Message to turn into a Morse code video").fill("SOS");
-    await expect(page.getByRole("button", { name: "Download MP4" })).toBeEnabled();
-    await page.getByRole("button", { name: "Download MP4" }).click();
-    await expect(page.getByRole("button", { name: "Retry part 1" })).toBeVisible();
-    await expect(
-      page.getByText("1 MP4 file generated; download request sent."),
-    ).toHaveCount(0);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            (
-              window as typeof window & {
-                __morseVideoCleanupCounts?: {
-                  recorderStops: number;
-                  trackStops: number;
-                };
-              }
-            ).__morseVideoCleanupCounts,
-        ),
-      )
-      .toEqual({ recorderStops: 1, trackStops: 1 });
+    await page.getByLabel("File name").fill("mp4-retry");
+    let downloads=0;page.on("download",()=>downloads++);
+    await page.getByRole("button",{name:"Download MP4"}).click();
+    await expect(page.getByRole("button",{name:"Retry part 1"})).toBeVisible();
+    await expect(page.getByRole("alert")).toHaveText("The MP4 video export could not be completed. Retry from the current part.");
+    expect(await page.evaluate(()=>(window as typeof window & {__morseMismatchCount:number}).__morseMismatchCount)).toBeGreaterThan(0);
+    expect(downloads).toBe(0);
+    await page.evaluate(()=> (window as typeof window & {__allowCorrectVideoType:()=>void}).__allowCorrectVideoType());
+    const pending=page.waitForEvent("download",{timeout:30_000});
+    await page.getByRole("button",{name:"Retry part 1"}).click();
+    const downloaded=await pending;
+    expect(downloaded.suggestedFilename()).toBe("mp4-retry.mp4");
+    const filePath=testInfo.outputPath(downloaded.suggestedFilename());
+    await downloaded.saveAs(filePath);
+    expectContainer(fs.readFileSync(filePath),"mp4");
+    expect(downloads).toBe(1);
   });
 
   test("does not expose video formats when MIME support cannot be verified", async ({
     page,
   }) => {
     await page.addInitScript(() => {
+      Object.defineProperty(window,"VideoEncoder",{configurable:true,value:undefined});
+      Object.defineProperty(window,"AudioEncoder",{configurable:true,value:undefined});
       class UnverifiedMediaRecorder {
         state = "inactive";
       }
@@ -1380,16 +1419,32 @@ test.describe("Morse code video generator", () => {
     await openVideoGenerator(page);
     await expect(page.getByRole("button", { name: "Download WebM" })).toBeDisabled();
     await expect(
-      page.getByText(
-        "This browser cannot verify a supported MediaRecorder video format.",
-      ),
+      page.getByText("No verified video export is available at these settings. Try a different resolution or browser.",{exact:true}),
     ).toBeVisible();
+  });
+
+  test("missing native audio encoder requires explicit silent choice", async ({page}, testInfo) => {
+    await installNativeVideoProbe(page);
+    await page.addInitScript(()=>Object.defineProperty(window,"AudioEncoder",{configurable:true,value:undefined}));
+    await openVideoGenerator(page,"default");
+    const audio = page.getByRole("button",{name:"Include audio track"});
+    await expect(audio).toHaveAttribute("aria-pressed","true");
+    const webmOption=page.getByLabel("Video format").locator('option[value="webm"]');
+    await expect(webmOption).toHaveAttribute("disabled","");
+    await expect(page.getByRole("button",{name:/Download (WebM|MP4)/})).toBeDisabled();
+    await audio.click();
+    await expect(audio).toHaveAttribute("aria-pressed","false");
+    await expect(webmOption).not.toHaveAttribute("disabled","");
+    await page.getByLabel("Video format").selectOption("webm");
+    await page.getByLabel("Message to turn into a Morse code video").fill("E");
+    const file=await downloadVideoFile(page,testInfo);
+    expectContainer(file.bytes,"webm");
   });
 
   test("dark preview Morse highlight and timeline marker stay readable", async ({
     page,
   }) => {
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await page.addInitScript(() => {
       window.localStorage.setItem("morsewords-theme", "dark");
       document.documentElement.dataset.theme = "dark";
@@ -1421,7 +1476,7 @@ test.describe("Morse code video generator", () => {
     page,
   }, testInfo) => {
     const consoleEntries = collectConsoleErrors(page);
-    await installFastVideoRecorder(page);
+    await installNativeVideoProbe(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openVideoGenerator(page);
 
