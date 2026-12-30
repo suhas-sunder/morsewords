@@ -44,47 +44,62 @@ export function buildMorseVideoFrameBoundaries(options: Pick<Options, "timeline"
   return [...times].sort((a, b) => a - b);
 }
 
+/**
+ * Shared exact codec probe for UI preflight and actual encoding. This is a
+ * capability check, not a guarantee that allocation or a subsequent encode
+ * cannot fail. The export still rechecks the exact requested configuration.
+ */
+export async function selectOfflineMorseVideoCodecs({
+  frame, mimeType, includeAudioTrack, sampleRate,
+}: {
+  frame: { width: number; height: number };
+  mimeType: string;
+  includeAudioTrack: boolean;
+  sampleRate: number;
+}) {
+  if (typeof VideoEncoder === "undefined" ||
+      (includeAudioTrack &&
+       (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined"))) {
+    return null;
+  }
+  const mp4 = mimeType.toLowerCase().startsWith("video/mp4");
+  if (!mp4 && !mimeType.toLowerCase().startsWith("video/webm")) return null;
+  const recordingOptions = getMorseVideoRecordingOptions({ frame, mimeType, includeAudioTrack });
+  const videoOptions = {
+    width: frame.width, height: frame.height,
+    bitrate: recordingOptions.videoBitsPerSecond,
+    frameRate: getMorseVideoFrameRate(),
+  };
+  const audioOptions = { sampleRate, numberOfChannels: 1, bitrate: 128_000 };
+  const pairs: Array<[VideoCodec, AudioCodec]> = mp4
+    ? [["avc", "aac"], ["vp9", "opus"]]
+    : [["vp8", "opus"], ["vp9", "opus"]];
+  for (const pair of pairs) {
+    if (await canEncodeVideo(pair[0], videoOptions) &&
+        (!includeAudioTrack || await canEncodeAudio(pair[1], audioOptions))) {
+      return { mp4, pair, videoOptions, audioOptions };
+    }
+  }
+  return null;
+}
+
 export async function createOfflineMorseVideo(options: Options): Promise<Blob | null> {
   const { canvas, audioSettings, settings, timeline, signal, mimeType,
     resolvedBackgroundStyle, onProgress } = options;
   throwIfAborted(signal);
-  if (typeof VideoEncoder === "undefined" ||
-      (settings.includeAudioTrack &&
-       (typeof AudioEncoder === "undefined" || typeof OfflineAudioContext === "undefined"))) {
-    return null;
-  }
   const frame = { width: canvas.width, height: canvas.height };
   const profile = getMorseVideoExportProfile(settings.resolution);
   if (!Number.isFinite(timeline.durationMs) || timeline.durationMs <= 0 ||
       timeline.durationMs > profile.threshold.maxDurationMs) {
     throw new Error("This video part exceeds the safe browser encoding duration. Split it into shorter parts.");
   }
-  const mp4 = mimeType.toLowerCase().startsWith("video/mp4");
-  const recordingOptions = getMorseVideoRecordingOptions({
+  const capability = await selectOfflineMorseVideoCodecs({
     frame, mimeType, includeAudioTrack: settings.includeAudioTrack,
+    sampleRate: audioSettings.sampleRate,
   });
-  const videoOptions = {
-    width: frame.width,
-    height: frame.height,
-    bitrate: recordingOptions.videoBitsPerSecond,
-    frameRate: getMorseVideoFrameRate(),
-  };
-  const audioOptions = { sampleRate: audioSettings.sampleRate, numberOfChannels: 1, bitrate: 128_000 };
-  // Prefer broadly compatible AVC/AAC in MP4, and actual browser-supported
-  // VP9/Opus if they are unavailable. WebM remains a true WebM file.
-  const pairs: Array<[VideoCodec, AudioCodec]> = mp4
-    ? [["avc", "aac"], ["vp9", "opus"]]
-    : [["vp8", "opus"], ["vp9", "opus"]];
-  let pair: [VideoCodec, AudioCodec] | undefined;
-  for (const candidate of pairs) {
-    if (await canEncodeVideo(candidate[0], videoOptions) &&
-        (!settings.includeAudioTrack || await canEncodeAudio(candidate[1], audioOptions))) {
-      pair = candidate;
-      break;
-    }
-  }
   throwIfAborted(signal);
-  if (!pair) return null;
+  if (!capability) return null;
+  const { mp4, pair, videoOptions, audioOptions } = capability;
 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas rendering is unavailable in this browser.");
