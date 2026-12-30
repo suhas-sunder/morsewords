@@ -1,0 +1,85 @@
+{
+  "release": "v6.7.7.1.1",
+  "upstream": "https://github.com/Yahweasel/libav.js/releases/tag/v6.7.7.1.1",
+  "source_zip_sha256_listed": "6238e5dd2bce4bed606568a5fcab29c5e57b799af0973febb6b9608ce1b4fc21",
+  "source_zip_whole_verified": false,
+  "source": [
+    {
+      "name": "libvorbis-1.3.7.tar.xz",
+      "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b",
+      "size": 1203792,
+      "zip_crc": 3155619057
+    },
+    {
+      "name": "ffmpeg-7.1.1.tar.xz",
+      "sha256": "733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1",
+      "size": 11019500,
+      "zip_crc": 874834352
+    },
+    {
+      "name": "libaom-fc5cf6a13.tar.gz",
+      "sha256": "578bde060b681c846de515282da2bfdeaa80a72b0253093bbf39ff1b7bfcef10",
+      "size": 5559145,
+      "zip_crc": 2963263401
+    },
+    {
+      "name": "zlib-1.3.1.tar.gz",
+      "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+      "size": 1512791,
+      "zip_crc": 289211577
+    },
+    {
+      "name": "libav.js.tar.xz",
+      "sha256": "9faf62116b9f49e44622b5ea71b355b38261cab87a7a70934fa2f0149d80b0ac",
+      "size": 4256232,
+      "zip_crc": 1697676031
+    },
+    {
+      "name": "opus-1.5.2.tar.gz",
+      "sha256": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+      "size": 7839412,
+      "zip_crc": 20093613
+    },
+    {
+      "name": "emfiberthreads-1.2.tar.gz",
+      "sha256": "42ac7d0e83b8726720d3e998d8b6c3ce0915f2ff92733aa38f678db5147b417d",
+      "size": 7778,
+      "zip_crc": 1353392189
+    },
+    {
+      "name": "lame-3.100.tar.gz",
+      "sha256": "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e",
+      "size": 1524133,
+      "zip_crc": 828524769
+    },
+    {
+      "name": "libogg-1.3.5.tar.xz",
+      "sha256": "c4d91be36fc8e54deae7575241e03f4211eb102afb3fc0775fbbc1b740016705",
+      "size": 429076,
+      "zip_crc": 3594655122
+    },
+    {
+      "name": "libvpx-1.15.2.tar.gz",
+      "sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+      "size": 5630368,
+      "zip_crc": 1774209897
+    }
+  ],
+  "runtime": [
+    {
+      "name": "libav-webm.mjs",
+      "sha256": "eb5276fbbd80718180037ec03b129f68b64df63f40fe8fbeed26f1b6827fce72",
+      "size": 25944
+    },
+    {
+      "name": "libav-6.7.7.1.1-webm.wasm.mjs",
+      "sha256": "bc0f1c79559708371cb1b82798efec431c4140cf7a7b8fb3e9453b308ee03461",
+      "size": 248700
+    },
+    {
+      "name": "libav-6.7.7.1.1-webm.wasm.wasm",
+      "sha256": "fd9c8a7e897aa7444ff18683efadd200020d2b8741aa1a2ebf46fab4393decb4",
+      "size": 1868348
+    }
+  ]
+}

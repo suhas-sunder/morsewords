@@ -204,6 +204,15 @@ export default function TermsOfService() {
             Services will terminate immediately.
           </p>
 
+          <p>
+            Third-party open-source components are governed by their own
+            licenses. Nothing in these Legal Terms limits rights granted under
+            those licenses, including use, copying, modification, redistribution,
+            replacement, and reverse engineering for debugging modifications
+            when permitted by the applicable license. If there is a conflict,
+            the applicable open-source license governs that component.
+          </p>
+
           <h3>Your submissions and contributions</h3>
           <p>
             Please review this section and the "PROHIBITED ACTIVITIES" section
@@ -525,7 +534,7 @@ export default function TermsOfService() {
               Flash, PHP, HTML, JavaScript, or other code.
             </li>
             <li>
-              Except as permitted by applicable law, decipher, decompile,
+              Except as permitted by applicable law or the applicable open-source license, decipher, decompile,
               disassemble, or reverse engineer any of the software comprising or
               in any way making up a part of the Services.
             </li>
