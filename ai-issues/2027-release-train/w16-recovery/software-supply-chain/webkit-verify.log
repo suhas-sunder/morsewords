@@ -1,0 +1,3 @@
+sos720.webm 9 9 {'video': 0.0, 'audio': 1.0} AV ms 1.000000000000112 mainGap 196
+sos1080.webm 22 22 {'video': 0.0, 'audio': 1.0} AV ms 1.000000000000334 mainGap 56
+silent.webm 9 0 {'video': 0.0, 'audio': 0} AV ms None mainGap 237
