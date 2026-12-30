@@ -4,7 +4,7 @@ import {
   type SoftwareVideoRequest, type SoftwareVideoResponse,
 } from "./morseVideoSoftwareContract";
 
-type Options = Parameters<typeof recordMorseVideoCanvas>[0];
+type Options = Omit<Parameters<typeof recordMorseVideoCanvas>[0], "canvas">;
 export async function createSoftwareMorseVideo(options: Options): Promise<Blob> {
   const {settings,timeline,audioSettings,resolvedBackgroundStyle,signal,onProgress}=options;
   validateSoftwareVideoRequest(settings,timeline);
@@ -20,7 +20,19 @@ export async function createSoftwareMorseVideo(options: Options): Promise<Blob> 
     // pitch and volume rather than silently dropping the audio track.
     const offline=new OfflineAudioContext(1,Math.ceil(timeline.durationMs*48),48000);
     scheduleMorseVideoAudio({audioSettings,context:offline,destination:offline.destination,startAtSeconds:0,timeline});
-    pcm=(await offline.startRendering()).getChannelData(0);
+    // Cancellation is also bounded during the offline PCM stage; a late
+    // result must never start a worker after the capability check expires.
+    let cancelAudio: (()=>void)|undefined;
+    try {
+      const cancelled = new Promise<never>((_,reject)=>{
+        cancelAudio=()=>reject(new DOMException("Video download cancelled.","AbortError"));
+        signal.addEventListener("abort",cancelAudio,{once:true});
+        if(signal.aborted)cancelAudio();
+      });
+      pcm=(await Promise.race([cancelled,offline.startRendering()])).getChannelData(0);
+    } finally {
+      if(cancelAudio)signal.removeEventListener("abort",cancelAudio);
+    }
   }
   throwIfAborted(signal);
   const worker=new Worker(new URL("./morseVideoSoftwareWorker.ts",import.meta.url),{type:"module"});
